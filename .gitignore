@@ -1,0 +1,13 @@
+# Python virtual environment (local to each machine)
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Webots controller runtime config (contains machine-specific python path)
+controllers/*/runtime.ini
+
+# macOS
+.DS_Store

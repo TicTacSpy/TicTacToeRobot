@@ -1,0 +1,24 @@
+# Only allow pull requests into main that come from the dev branch of this repo.
+# Make "check-source-branch" a required status check in the main ruleset.
+name: main-only-from-dev
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+
+jobs:
+  check-source-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify PR source is dev
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REF" != "dev" ] || [ "$HEAD_REPO" != "$THIS_REPO" ]; then
+            echo "::error::PRs into main must come from the 'dev' branch (got '$HEAD_REPO:$HEAD_REF'). Retarget this PR to dev."
+            exit 1
+          fi
+          echo "OK: PR comes from dev."
