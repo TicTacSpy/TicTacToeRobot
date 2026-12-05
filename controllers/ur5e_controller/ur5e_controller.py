@@ -4,6 +4,7 @@ import sys
 
 from controller import Robot, Supervisor
 import numpy as np
+import frames
 from your_code_here import RobotPlacerWithVision
 
 # Behaviour is picked by the robot's controllerArgs in the world file:
@@ -151,11 +152,27 @@ if pen and pen_node is None:
     print("[pen] WARNING: could not get the Pen node from the Supervisor.")
 board_node = robot.getFromDef("BOARD")
 
-def world_to_base(p):
-    """World point -> this robot's base frame, from the Supervisor's pose."""
+def sync_frames_from_supervisor():
+    """Refresh frames.py with this robot's base pose and the board pose/size
+    from the Supervisor (call after a step). Warns if the base pose differs
+    from the constants in frames.py, i.e. if the world file was edited."""
     t = np.array(self_node.getPosition())
     rot = np.array(self_node.getOrientation()).reshape(3, 3)
-    return rot.T @ (np.array(p) - t)
+    t0, rot0 = frames.base_pose(ROBOT_NAME)
+    if np.linalg.norm(t - t0) > 1e-3 or np.abs(rot - rot0).max() > 1e-3:
+        print(f"[frames] WARNING: base pose differs from frames.py constants "
+              f"(world file changed?): t = {np.round(t, 4)}")
+    frames.set_base_pose(ROBOT_NAME, t, rot)
+
+    if board_node is not None:
+        size_field = board_node.getField("size")
+        frames.set_board(center=board_node.getPosition(),
+                         size=size_field.getSFFloat() if size_field else None,
+                         rotation=board_node.getOrientation())
+
+def world_to_base(p):
+    """World point -> this robot's base frame."""
+    return frames.world_to_base(p, ROBOT_NAME)
 
 def report_pen(tag, q):
     """Print the real pen tip (Supervisor) next to the FK prediction."""
@@ -186,10 +203,13 @@ current_q  = [-0.343, -1.2, 1.5, -2.0, -1.57, 1.03]
 # Start from the arm's real joint angles (sensors are valid after one step).
 if robot.step(timestep) != -1:
     current_q = [m.getPositionSensor().getValue() for m in motors]
+    sync_frames_from_supervisor()
     board_center = None
     if board_node is not None:
-        board_center = world_to_base(board_node.getPosition())
-        print(f"[board] center (Supervisor, base frame) = {np.round(board_center, 4)}")
+        b = frames.board()
+        board_center = world_to_base(b["center"])
+        print(f"[board] center (base frame) = {np.round(board_center, 4)} | "
+              f"size = {b['size']:.3f} m | cell = {frames.cell_size():.3f} m")
 
     # Pen tip calibration: real tip (Supervisor) expressed in the FK flange
     # frame, offset = R06^T (tip - p06). Works for any pen mounting/tilt.
