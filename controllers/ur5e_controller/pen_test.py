@@ -31,6 +31,12 @@ LIFT = 0.04         # pen-up height above the drawing height
 LINE_LEN = 0.10     # length of the test line
 STEP = 0.01         # spacing of trace waypoints, keeps the joint-space path close to a straight line
 
+# The real joints lag the commanded trajectory (Webots position control), by
+# up to ~7 mm at the tip. Before the pen goes down or up, wait until the
+# measured joints are this close to the goal, or until the timeout.
+SETTLE_TOL = 1e-3       # rad (~0.5 mm at the tip)
+SETTLE_TIMEOUT = 125    # ticks (2 s)
+
 
 class PenTest:
     def __init__(self):
@@ -45,6 +51,8 @@ class PenTest:
 
         self.pen_down = False       # read by ur5e_controller to call pen.write()
         self.done = False
+        self.measured_q = None      # real joint angles, set by ur5e_controller every step
+        self.settle_start = None    # tick when we started waiting for the arm to settle
 
         bird = self.ik.getTransformMatrix(BIRD_EYE_Q)
         self.rot = self._vertical(bird[:3, :3])        # flange orientation while drawing
@@ -125,7 +133,10 @@ class PenTest:
                        np.append(self.goal_q, self.box_held)],
             tt=tt)
 
-        if np.allclose(cmd[:6], self.goal_q):     # this segment is finished
+        if np.allclose(cmd[:6], self.goal_q):     # commanded trajectory finished
+            if self._needs_settle() and not self._settled(tt):
+                return list(cmd)                  # hold the goal until the arm catches up
+            self.settle_start = None
             self.idx += 1
             self.goal_q = None
             if self.idx >= len(self.waypoints):
@@ -133,3 +144,24 @@ class PenTest:
                 self.pen_down = False
                 print("[pen_test] done: line drawn, pen up")
         return list(cmd)
+
+    def _needs_settle(self):
+        """True if the next segment switches the pen (down or up)."""
+        if self.idx < 0:
+            return False
+        nxt = self.idx + 1
+        next_pen = self.waypoints[nxt][1] if nxt < len(self.waypoints) else False
+        return next_pen != self.pen_down
+
+    def _settled(self, tt):
+        if self.measured_q is None:
+            return True
+        if self.settle_start is None:
+            self.settle_start = tt
+        err = np.max(np.abs(np.array(self.measured_q) - self.goal_q))
+        if err < SETTLE_TOL:
+            return True
+        if tt - self.settle_start > SETTLE_TIMEOUT:
+            print(f"[pen_test] WARNING: arm did not settle (max joint error {err:.4f} rad)")
+            return True
+        return False

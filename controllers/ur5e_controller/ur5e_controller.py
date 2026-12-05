@@ -194,6 +194,10 @@ try:
 
         bgr = _camera_step_preview()
 
+        # Real joint angles (the commanded current_q runs slightly ahead of them).
+        measured_q = [m.getPositionSensor().getValue() for m in motors]
+        rpwv.measured_q = measured_q
+
         desired_command = rpwv.getRobotCommand(tt, current_q, bgr)
 
         current_q = desired_command[:-1]
@@ -204,7 +208,9 @@ try:
         pen_down = bool(getattr(rpwv, "pen_down", False))
         if pen and pen_down != last_pen_down:
             pen.write(pen_down)
-            report_pen("pen DOWN" if pen_down else "pen UP", current_q)
+            # Compare against FK of the MEASURED joints, so the diff shows
+            # FK/calibration error rather than tracking lag.
+            report_pen("pen DOWN" if pen_down else "pen UP", measured_q)
             last_pen_down = pen_down
 
         if desired_command[-1]:
