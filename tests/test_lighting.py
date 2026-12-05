@@ -52,7 +52,13 @@ class LightingTest(unittest.TestCase):
         self.assertEqual(self.lighting.level(), 1.0)
         self.assertEqual(self.values(), (0.5, 1.0))
 
+    def test_set_level_light_only_by_default(self):
+        self.lighting.set_level(2)
+        self.assertEqual(self.values(), (1.0, 1.0))      # background untouched (it wipes the ink)
+
     def test_set_level_scales_both(self):
+        self.lighting = Lighting(FakeSupervisor({"LIGHT": self.light, "BACKGROUND": self.bg}),
+                                 scale_background=True)
         self.lighting.set_level(2)
         self.assertEqual(self.values(), (1.0, 2.0))
         self.lighting.set_level(0.25)

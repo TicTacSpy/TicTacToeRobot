@@ -331,13 +331,16 @@ UR5e {
 }
 DEF BACKGROUND TexturedBackground {
   texture "factory"
+  luminosity 0.3
   skybox FALSE
 }
 # Controllable light for Experiment 2 (SPEC W6). controllers/ur5e_controller/
-# lighting.py scales this intensity and BACKGROUND's luminosity together.
+# lighting.py scales this intensity. The background luminosity is kept low and
+# FIXED: changing it while the simulation runs regenerates the background and
+# wipes the Pen ink (and the board takes no more ink until Reload World).
 DEF LIGHT DirectionalLight {
   direction 0 0 -1
-  intensity 0.5
+  intensity 3
   castShadows FALSE
 }
 Floor {

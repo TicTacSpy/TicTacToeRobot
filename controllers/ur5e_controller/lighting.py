@@ -4,9 +4,16 @@ The world is lit by two things, both found by DEF name with the Supervisor:
     DEF LIGHT      DirectionalLight    -> field `intensity`
     DEF BACKGROUND TexturedBackground  -> field `luminosity` (image-based light)
 
-`set_level(k)` scales both together, relative to their values in the world
-file: k = 1 is the normal scene, 0.5 is half as bright, 2 twice as bright,
-0 is dark. Use `set(intensity=..., luminosity=...)` to vary them separately.
+`set_level(k)` scales the light intensity relative to its value in the
+world file: k = 1 is the normal scene, 0.5 half the light, 2 twice the light,
+0 leaves only the (dim, fixed) background light.
+
+WARNING: do not change the background luminosity while drawing. Changing it
+from the Supervisor regenerates the TexturedBackground PROTO, which wipes all
+Pen ink, and the board takes no new ink until File > Reload World (Reset
+Simulation is not enough). Found in Webots R2025a, DEVLOG Step 16. Set it in
+the world file instead. `scale_background=True` scales it as well, for
+experiments that do not draw after the change.
 
 Only one robot should change the lighting (e.g. the one running the
 experiment); the change is seen by every camera in the world.
@@ -18,7 +25,10 @@ experiment); the change is seen by every camera in the world.
 
 
 class Lighting:
-    def __init__(self, supervisor, light_def="LIGHT", background_def="BACKGROUND"):
+    def __init__(self, supervisor, light_def="LIGHT", background_def="BACKGROUND",
+                 scale_background=False):
+        # True: set_level() also scales the background luminosity (wipes the ink, see above).
+        self.scale_background = scale_background
         light = supervisor.getFromDef(light_def)
         background = supervisor.getFromDef(background_def)
         missing = [name for name, node in ((light_def, light), (background_def, background))
@@ -33,12 +43,13 @@ class Lighting:
         self._level = 1.0
 
     def set_level(self, level):
-        """Scale light intensity and background luminosity by `level` (>= 0)."""
+        """Scale the light intensity (and, if scale_background, the background
+        luminosity) by `level` (>= 0), relative to the world-file values."""
         level = float(level)
         if level < 0:
             raise ValueError(f"light level must be >= 0, got {level}")
         self.set(intensity=level * self.base_intensity,
-                 luminosity=level * self.base_luminosity)
+                 luminosity=level * self.base_luminosity if self.scale_background else None)
         self._level = level
 
     def level(self):
