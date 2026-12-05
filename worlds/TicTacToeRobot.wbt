@@ -329,9 +329,16 @@ UR5e {
     }
   ]
 }
-TexturedBackground {
+DEF BACKGROUND TexturedBackground {
   texture "factory"
   skybox FALSE
+}
+# Controllable light for Experiment 2 (SPEC W6). controllers/ur5e_controller/
+# lighting.py scales this intensity and BACKGROUND's luminosity together.
+DEF LIGHT DirectionalLight {
+  direction 0 0 -1
+  intensity 0.5
+  castShadows FALSE
 }
 Floor {
   translation 0 2.4 0
