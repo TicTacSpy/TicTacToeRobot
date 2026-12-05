@@ -10,7 +10,7 @@ Two UR5e arms in Webots play a full game of tic-tac-toe on a shared board.
 Robot **A** draws **X** in red, robot **B** draws **O** in blue. They take turns until one wins or the board is full.
 
 On every turn, the active robot:
-1. Moves to an overhead viewpoint and takes a picture of the board (**perception**).
+1. Moves its own wrist camera to a viewpoint above the board and takes a picture (**perception**). There is no shared overhead camera (§4.3).
 2. Works out the board state and picks a free cell (**game logic**).
 3. Draws its mark in that cell with a pen (**kinematics + trajectory generation**).
 4. Signals the other robot that its turn is done.
@@ -32,27 +32,32 @@ Slides are made on Sunday.
 
 ## 2. Current State of the Repo
 
+*Updated 2026-12-05, after the P1 work was merged into `dev`.*
+
 | Proposal promise | Status | Where |
 |---|---|---|
-| Two UR5e arms | ❌ One arm only | [worlds/TicTacToeRobot.wbt](worlds/TicTacToeRobot.wbt) |
-| Board + drawing X / O | ❌ No board (just a grey `Plane`), no drawing | `Transform` at (-0.1, 2.75, 0.7) |
-| Red/blue pens in holders | ❌ Only red/blue cubes and a crate (homework leftovers) | |
+| Two UR5e arms | ✅ A and B face each other across the board; both run the same controller | [worlds/TicTacToeRobot.wbt](worlds/TicTacToeRobot.wbt) |
+| Board + drawing X / O | 🟡 Board with a 3×3 grid and a `size` field ✅. The Pen draws lines with ≤ 1.2 mm error ✅. X / O stroke shapes are not done yet (M2) | [protos/TicTacToeBoard.proto](protos/TicTacToeBoard.proto), [pen_test.py](controllers/ur5e_controller/pen_test.py) |
+| Red/blue pens in holders | 🟡 A red pen (A) and a blue pen (B) are fixed in the grippers from the start. There are no holders and no pickup (W8, stretch) | world, `toolSlot` |
 | Inverse kinematics (Newton-Raphson) | ✅ Done: Jacobian pseudo-inverse, iterative | [inverse_kinematics.py](controllers/ur5e_controller/inverse_kinematics.py) |
-| Forward kinematics | ✅ Done | [kinematic_helpers.py](controllers/ur5e_controller/kinematic_helpers.py) |
+| Forward kinematics | ✅ Done. Matches the Supervisor to about 1 mm | [kinematic_helpers.py](controllers/ur5e_controller/kinematic_helpers.py) |
 | Trajectory generation | ✅ Cubic joint-space interpolation, 0.5 rad/s limit | [trajectory_generation.py](controllers/ur5e_controller/trajectory_generation.py) |
-| Perception (thresholding) | 🟡 BGR color mask + visual servoing to a blob; no board detection | [computer_vision.py](controllers/ur5e_controller/computer_vision.py) |
+| Coordinate frames | ✅ world ↔ base for A and B, plus cell centers for any board size | [frames.py](controllers/ur5e_controller/frames.py), [tests/test_frames.py](tests/test_frames.py) |
+| Perception (thresholding) | 🟡 Unchanged: BGR color mask + visual servoing to a blob; no board detection | [computer_vision.py](controllers/ur5e_controller/computer_vision.py) |
 | RRT path planning | ❌ Not started | |
-| Game logic / turn taking | ❌ Not started | |
-| Experiments (board size, lighting) | ❌ Not started | |
+| Game logic / turn taking | 🟡 Turn-taking ✅ (radio messages; `turn_test` plays a whole scripted game). Game logic not started (M1) | [turns.py](controllers/ur5e_controller/turns.py), [turn_test.py](controllers/ur5e_controller/turn_test.py) |
+| Experiments (board size, lighting) | 🟡 Board size is read from the Supervisor at startup. The controllable light is not added yet (W6) | `sync_frames_from_supervisor()` in [ur5e_controller.py](controllers/ur5e_controller/ur5e_controller.py) |
 
-The state machine in [your_code_here.py](controllers/ur5e_controller/your_code_here.py) is still the pick-and-place homework (`box_held`, crate, etc.).
-It will be **replaced**. Its helpers (`setSegment`, `isPositionEquivalent`, `getIkTrajectory`) are reused.
+The controller picks a behaviour from the robot's `controllerArgs`:
+- `pen_test` draws one test line.
+- `turn_test` plays a scripted game of short dashes, with real turn-taking. **Both robots currently run this mode.**
+- No argument runs the HW4 pick-and-place state machine in [your_code_here.py](controllers/ur5e_controller/your_code_here.py). It will be **replaced** by the `game` mode (M4).
 
-Useful facts about the existing world:
-- Robot A base: translation `(0, 2.2, 0.7)`, rotated +90° about z. The table top is at z ≈ 0.70.
+Useful facts about the world:
+- Robot A base: translation `(0, 2.2, 0.7)`, rotated +90° about z. Robot B base: `(0, 3.3, 0.7)`, rotated −90°. The table top is at z ≈ 0.70.
 - Wrist camera: 640×480, FOV 1.0472 rad (60°), so the focal length is f ≈ 320 / tan(30°) ≈ **554 px**.
-- The robot node already has `supervisor TRUE`, so the Supervisor API can read ground truth for experiments.
-- The world has no explicit light node; lighting currently comes from `TexturedBackground`.
+- Both robots have `supervisor TRUE`, so the Supervisor API can read ground truth for experiments.
+- The world has no explicit light node; lighting comes from `TexturedBackground`. Only `PBRAppearance` materials are lit; a classic `Material` renders black.
 
 ---
 
@@ -75,50 +80,138 @@ Useful facts about the existing world:
 
 ## 4. System Design
 
-### 4.1 World layout (proposed — confirm at kickoff)
+### 4.1 World layout (built)
 
 | Object | Position (world) | Notes |
 |---|---|---|
-| Robot A (X, red) | `(0, 2.2, 0.7)`, rot z +90° | Existing |
-| Robot B (O, blue) | `(0, 3.3, 0.7)`, rot z −90° | New; faces A across the board |
-| Board | center `(-0.1, 2.75, 0.701)`, ~0.24 × 0.24 m | Textured `Solid`; cell size ≈ 8 cm. Both bases are ~0.56 m away (UR5e reach ≈ 0.85 m) |
-| Pen holders (stretch) | Beside each robot | Only needed for D8 |
-| Light | `DirectionalLight` or `TexturedBackgroundLight` | Its intensity is the variable in Experiment 2 |
+| Robot A (X, red) | `(0, 2.2, 0.7)`, rot z +90°, `name "UR5e_A"` | Moves first |
+| Robot B (O, blue) | `(0, 3.3, 0.7)`, rot z −90°, `name "UR5e_B"` | Copy of A that faces A across the board |
+| Board | `DEF BOARD TicTacToeBoard`, center `(-0.1, 2.75, 0.701)`, `size 0.24` | Cell = size / 3 = 8 cm. The board center is `(0.55, ±0.10)` in each robot's base frame (UR5e reach ≈ 0.85 m). Changing `size` regenerates the node, which also clears the ink |
+| Light | ❌ not added yet (W6) | `TexturedBackgroundLight` or `DirectionalLight`. Its intensity is the variable in Experiment 2 |
+| Pen holders (stretch) | — | Only needed for D8 / W8 |
 
-Remove the crate and the two cubes.
+The crate and the two cubes from HW4 have been removed.
 
-### 4.2 Modules (all in `controllers/ur5e_controller/`)
+### 4.2 Robot design
 
-| File | Owner | Responsibility | Interface |
+Both arms are the same `UR5e` PROTO and run the same controller (`ur5e_controller.py`). The code branches on `robot.getName()`. Everything is mounted in the wrist `toolSlot`, in this fixed order:
+
+| # | Device | Details |
+|---|---|---|
+| 1 | Robotiq 2F-85 gripper | Closed on the pen (for looks only; the pen has no physics) |
+| 2 | Wrist camera `wrist_camera` | At toolSlot `(-0.05, 0, 0)`, looking along the tool axis (toolSlot +y = flange −z). See §4.3 |
+| 3 | `Pen` `pen` | A: red ink, B: blue ink. Tilted 20° toward the camera so the tip is in view. `maxDistance 0.01` (ink only within 1 cm), `leadSize 0.005` (5 mm line). Writes along its own −z axis |
+| 4 | `Emitter` `emitter` | Radio, channel 1 |
+| 5 | `Receiver` `receiver` | Radio, channel 1 |
+
+> ⚠️ New Solid devices must be added **at the end** of `toolSlot`. The PROTO's hidden joint parameters are numbered by Solid order, so inserting one earlier crashes Webots on load.
+
+**Pen tip (TCP).** The tilted pen tip sits off the flange axis. The controller measures it at startup with the Supervisor as `tip_offset = R06ᵀ(tip − p06)` ≈ `(0.014, 0.0006, −0.1775)` m in the flange frame (length 0.178 m). All drawing targets are **pen-tip** targets. IK solves for the flange at `tip − R·tip_offset`, with the pen kept vertical.
+
+**Pen up / down.**
+- Drawing height: the tip is 3 mm above the board (`PEN_GAP`, below `maxDistance`).
+- Travel height: 4 cm above the board (`LIFT`).
+- The controller calls `pen.write(True/False)` only after the joints are within 1e-3 rad of the goal (settle), so tracking lag does not leave stray ink.
+
+**Sharing the table (no collisions).**
+- Only the robot whose turn it is leaves home. The other one holds still at **HOME**.
+- HOME is the pen tip at `(0.30, 0, 0.25)` in the robot's own base frame: 13 cm back from the near edge of the board and 25 cm up.
+- In the offline simulation of the scripted game, the two arms never came closer than 17.4 cm, even while one was drawing in the row nearest the other.
+- Any new pose (the view pose in §4.3, X / O strokes) must keep the idle arm's HOME clear. Test with both arms running.
+
+### 4.3 Camera design
+
+**Decision (2026-12-04): each arm uses only its own wrist camera (eye-in-hand). There is no shared overhead camera.**
+
+Why:
+- It keeps the proposal's "move to a viewpoint and perceive" step.
+- It needs no extra referee robot. In Webots a Camera must belong to a Robot.
+- It keeps the module interfaces and the team split unchanged.
+
+A fixed overhead camera is still the backup if wrist-camera perception is too unreliable. Adding it is a quick world change (P1).
+
+**What the wrist camera sees**
+- 640×480, FOV 60°, f ≈ 554 px. Each robot's controller opens its own preview window (`Wrist Camera UR5e_A` / `UR5e_B`).
+- The camera is fixed to the hand, so its pose is known from FK of the joint angles. FK is accurate to about 1 mm, so at a known pose it acts as a calibrated pinhole camera.
+- **The pen tip is always at the same pixel**, about x ≈ 432 / 640, near the vertical middle, because the pen and the camera are both fixed to the hand. Moving the arm does not move it out of the image. Perception should **mask this fixed region**. At the test view it covers a little of the right border and of cell (1, 2).
+- A and B look at the board from opposite sides, so each sees it **rotated 180°** relative to the other. `perceive_board` must always return the board in the shared convention (§4.4), using the robot name to undo the rotation.
+
+**The camera has two jobs in a turn**
+
+| Use | When | Priority | How |
 |---|---|---|---|
-| `game_logic.py` *(new)* | P3 | Board state, winner check, move choice | `winner(board) -> 'X'\|'O'\|'draw'\|None`, `choose_move(board, mark) -> (r, c)` using minimax. A uses minimax; B uses minimax or random so games don't always tie |
-| `board_perception.py` *(new)* | P2 | Turns a camera image into board state | `perceive_board(img_bgr) -> board[3][3]` with entries `'X'`/`'O'`/`None`. Optional: `detect_grid(img) -> 4 corners in pixels` |
-| `drawing.py` *(new)* | P3 | Strokes for each mark | `mark_strokes(center_xy, mark, size) -> list[list[(x, y)]]`. X = 2 diagonal strokes; O = one closed 16-point polygon |
-| `frames.py` *(new)* | P1 | Coordinate transforms | `world_to_base(p, name)`, `base_to_world(p, name)`, `cell_center_world(r, c)` |
-| `your_code_here.py` | P1 + P3 | New turn-based state machine (below) | Keeps the `getRobotCommand(tt, current_q, img)` signature |
-| `ur5e_controller.py` | P1 | Device setup: add `Pen`, `Emitter`, `Receiver`; pass the robot name in | |
-| `experiments/` *(new)* | P2 | Scripts and CSV output | See §6 |
+| **VIEW**: read the board | Start of every turn, before choosing a move | 🔴 MVP | Move to a fixed view pose above the board, grab one frame, and run `perceive_board(img, robot)` → 3×3 of `'X'`/`'O'`/`None`. Cells are classified by red / blue ink pixel ratio (HSV, V1/V2) |
+| **ALIGN**: check before drawing | Hovering over the target cell with the pen up, before pen down | 🟢 Stretch | The camera sees the pen tip and the cell together. Correct the pixel error, then put the pen down (visual servoing, D6 option C, reuses HW4 code). This catches a wrong position *before* ink is laid, not after |
 
-### 4.3 State machine (per robot)
+**View pose (to be fixed in M4 / V2).** It has to see all 9 cells, keep the pen-tip region off the board if possible (put the board slightly left of the tip in the image), and stay clear of the idle arm at HOME. The HW4 bird-eye pose `[-0.1, -1.6, 1.6, -1.7, -1.6, 0]` already shows the whole board and is the starting point.
+
+**Pixel → world.** For the MVP the board pose is known: `frames.py` reads the board center and size from the Supervisor at startup, so cell centers come from `frames.cell_center_base()` and the camera only decides occupancy (D6 option A). Projecting `frames.board_corners_world()` through the camera pose also gives where each cell should appear in the image. For Experiment 1 (different board sizes), grid detection (V3) or this projection keeps the 3×3 split right.
+
+### 4.4 Board cell convention (agreed)
+
+One convention for everyone: P2's `board[r][c]`, P3's `(r, c)` and the `DONE` messages. It is the top view seen from A's side:
+
+```
+            UR5e_B (O, blue)
+       | 0,0 | 0,1 | 0,2 |   row 0: nearest B (world +y)
+       | 1,0 | 1,1 | 1,2 |
+       | 2,0 | 2,1 | 2,2 |   row 2: nearest A (world −y)
+     col 0 (world −x)  →  col 2 (world +x)
+            UR5e_A (X, red)
+```
+
+Cell (r, c) center = board center + R_board·((c − 1)·cell, (1 − r)·cell, 0), with cell = size / 3. This is implemented in `frames.cell_center_world(r, c)` and `frames.cell_center_base(r, c, robot)`, and the frame conversion handles B's 180° view.
+
+### 4.5 One turn, step by step
+
+Both robots start by moving to HOME. A moves first. Then, every turn:
+
+| # | Active robot (its turn) | Other robot |
+|---|---|---|
+| 1 | Receives the opponent's `DONE` (A skips this on move 1) | Already at HOME, holding still |
+| 2 | **GO_TO_VIEW**: moves from HOME to the view pose | Holding at HOME, polling the radio |
+| 3 | **PERCEIVE**: grabs a wrist-camera frame → `perceive_board` → 3×3 board. Cross-checks it against the move log from the `DONE` messages. If they disagree, it logs a perception error and uses the message log so the game can go on | |
+| 4 | **CHOOSE_MOVE**: `game_logic.choose_move(board, mark)` → (r, c) (minimax) | |
+| 5 | **DRAW**: `drawing.mark_strokes` around `frames.cell_center_base(r, c, me)`. For each stroke: pen-up approach → settle → pen down → trace → pen up. (Stretch: ALIGN before the first pen down) | |
+| 6 | **RETURN_HOME** | |
+| 7 | **SIGNAL**: sends `DONE <me> r c`. If this move won or filled the board, it also sends `OVER <X\|O\|draw>` and stops | Receives `DONE` → its turn starts at step 2. On `OVER` it stops |
 
 ```
 WAIT_TURN ──(my turn)──► GO_TO_VIEW ──► PERCEIVE ──► CHOOSE_MOVE
      ▲                                                   │
      │                                                   ▼
-SIGNAL_DONE ◄── RETURN_HOME ◄── DRAW (stroke loop: approach → pen down → trace → pen up)
+SIGNAL_DONE ◄── RETURN_HOME ◄── DRAW (per stroke: approach → pen down → trace → pen up)
      │
-     └──(winner or full board)──► GAME_OVER
+     └──(winner or full board, or OVER received)──► GAME_OVER
 ```
 
-- A moves first. Each robot keeps its own copy of the board from perception, and the `DONE` messages are a cross-check.
-- `DRAW` reuses `getIkTrajectory` between waypoints. For each stroke: pen-up approach, pen-down at the start point, trace the points, pen-up.
+- Each robot keeps its own copy of the board from perception; the `DONE` messages are the cross-check.
+- `turn_test` already runs this loop without steps 2–4 (scripted cells, a 3 cm dash instead of X / O). The `game` mode can reuse it: subclass `PenTest`, override `_build_waypoints` / `_on_finished`, and add the VIEW / PERCEIVE / CHOOSE states.
 
-### 4.4 Message format (Emitter/Receiver, channel 1)
+### 4.6 Message format (Emitter/Receiver, channel 1)
 
 ```
-DONE <A|B> <row> <col>     # turn finished
+DONE <A|B> <row> <col>     # turn finished; row/col use §4.4
 OVER <X|O|draw>            # game over
 ```
+
+- Use `turns.TurnLink`: `my_turn`, `send_done(r, c)`, `send_over(result)`, `poll()`, `moves`, `game_over`, `result`.
+- A robot never receives its own messages. Badly formed messages are logged and ignored.
+- The robot that makes the last move sends `DONE` first, then `OVER`, so the other side can log the final move.
+
+### 4.7 Modules (all in `controllers/ur5e_controller/`)
+
+| File | Owner | Responsibility | Interface |
+|---|---|---|---|
+| `game_logic.py` *(new)* | P3 | Board state, winner check, move choice | `winner(board) -> 'X'\|'O'\|'draw'\|None`, `choose_move(board, mark) -> (r, c)` using minimax. A uses minimax; B uses minimax or random so games don't always tie |
+| `board_perception.py` *(new)* | P2 | Turns a camera image into board state | `perceive_board(img_bgr, robot) -> board[3][3]` with entries `'X'`/`'O'`/`None`, in the §4.4 convention, with the pen-tip pixels masked. Optional: `detect_grid(img) -> 4 corners in pixels` |
+| `drawing.py` *(new)* | P3 | Strokes for each mark | `mark_strokes(center_xy, mark, size) -> list[list[(x, y)]]`. X = 2 diagonal strokes; O = one closed 16-point polygon. Pen-tip targets in the base frame |
+| `frames.py` ✅ | P1 | Coordinate transforms | `world_to_base(p, name)`, `base_to_world(p, name)`, `set_board(...)`, `cell_size()`, `cell_center_world(r, c)`, `cell_center_base(r, c, name)`, `board_corners_world()` |
+| `turns.py` ✅ | P1 | Turn-taking over the radio | `TurnLink` (§4.6) |
+| `pen_test.py` / `turn_test.py` ✅ | P1 | Drawing base class (IK to pen-tip targets, settle, pen up/down) and the scripted two-robot game | `PenTest`, `TurnTest(PenTest)` |
+| `your_code_here.py` → `game` mode | P1 + P3 | New turn-based state machine (§4.5) | Keeps the `getRobotCommand(tt, current_q, img)` signature |
+| `ur5e_controller.py` ✅ | P1 | Device setup (Pen, Emitter, Receiver, camera), Supervisor sync of base and board poses, pen-tip calibration, mode switch from `controllerArgs` | |
+| `experiments/` *(new)* | P2 | Scripts and CSV output | See §6 |
 
 ---
 
