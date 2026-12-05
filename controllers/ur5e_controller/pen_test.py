@@ -74,6 +74,21 @@ class PenTest:
         self.board_center = np.array(board_center, dtype=float)
         self.waypoints = self._build_waypoints()
 
+    def align_to_board(self, board_yaw):
+        """Turn the drawing heading (flange x axis, kept horizontal) to the
+        board edge direction (board_yaw + k * 90 deg, base frame) closest to
+        the current one, so the wrist camera sees the board edges parallel to
+        the image edges. Returns the change in degrees."""
+        heading = np.arctan2(self.rot[1, 0], self.rot[0, 0])
+        k = np.round((heading - board_yaw) / (np.pi / 2))
+        new = board_yaw + k * np.pi / 2
+        x = np.array([np.cos(new), np.sin(new), 0.0])
+        self.rot = self._vertical(np.column_stack((x, np.cross([0.0, 0.0, 1.0], x), [0.0, 0.0, 1.0])))
+        self.rotvec = R.from_matrix(self.rot).as_rotvec()
+        self.waypoints = self._build_waypoints()
+        delta = np.arctan2(np.sin(new - heading), np.cos(new - heading))
+        return float(np.degrees(delta))
+
     @staticmethod
     def _vertical(rot):
         """Keep the heading of `rot` but make its z axis point straight up,

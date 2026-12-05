@@ -236,6 +236,12 @@ if robot.step(timestep) != -1:
         print(f"[pen] calibrated tip offset (flange frame) = {np.round(tip_offset, 4)}"
               f" | length = {np.linalg.norm(tip_offset):.4f} m")
 
+    # Turn the drawing / viewing heading to the board edges, so the wrist
+    # camera sees the board square to the image (DEVLOG Step 16p).
+    if hasattr(rpwv, "align_to_board") and board_node is not None:
+        turned = rpwv.align_to_board(frames.board_yaw_base(ROBOT_NAME))
+        print(f"[pen] heading aligned to the board edges (turned {turned:+.1f} deg)")
+
 last_pen_down = False
 
 try:
