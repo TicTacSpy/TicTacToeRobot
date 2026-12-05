@@ -46,18 +46,20 @@ Slides are made on Sunday.
 | Perception (thresholding) | 🟡 Unchanged: BGR color mask + visual servoing to a blob; no board detection | [computer_vision.py](controllers/ur5e_controller/computer_vision.py) |
 | RRT path planning | ❌ Not started | |
 | Game logic / turn taking | 🟡 Turn-taking ✅ (radio messages; `turn_test` plays a whole scripted game). Game logic not started (M1) | [turns.py](controllers/ur5e_controller/turns.py), [turn_test.py](controllers/ur5e_controller/turn_test.py) |
-| Experiments (board size, lighting) | 🟡 Board size is read from the Supervisor at startup. The controllable light is not added yet (W6) | `sync_frames_from_supervisor()` in [ur5e_controller.py](controllers/ur5e_controller/ur5e_controller.py) |
+| Experiments (board size, lighting) | 🟡 Hooks ready: board size is read from the Supervisor at startup; the light's brightness, colour, direction and shadows can be set from code (W6 ✅). Experiment scripts not written yet (E1, E2) | `sync_frames_from_supervisor()` in [ur5e_controller.py](controllers/ur5e_controller/ur5e_controller.py), [lighting.py](controllers/ur5e_controller/lighting.py), [light_test.py](controllers/ur5e_controller/light_test.py) |
 
 The controller picks a behaviour from the robot's `controllerArgs`:
 - `pen_test` draws one test line.
-- `turn_test` plays a scripted game of short dashes, with real turn-taking. **Both robots currently run this mode.**
+- `turn_test` plays a scripted game of short dashes, with real turn-taking.
+- `light_test` draws two dashes with turn-taking, then A moves to its view pose and photographs the board under 9 lighting conditions (saved to `output/light_test/`). **Both robots currently run this mode.**
 - No argument runs the HW4 pick-and-place state machine in [your_code_here.py](controllers/ur5e_controller/your_code_here.py). It will be **replaced** by the `game` mode (M4).
 
 Useful facts about the world:
-- Robot A base: translation `(0, 2.2, 0.7)`, rotated +90° about z. Robot B base: `(0, 3.3, 0.7)`, rotated −90°. The table top is at z ≈ 0.70.
+- Robot A base: translation `(0, 2.2, 0.7)`, rotated +90° about z. Robot B base: `(0, 3.3, 0.7)`, rotated −90°. The table top is at z ≈ 0.70; the table is centred on the board and both bases stand 15 cm inside its edge.
 - Wrist camera: 640×480, FOV 1.0472 rad (60°), so the focal length is f ≈ 320 / tan(30°) ≈ **554 px**.
 - Both robots have `supervisor TRUE`, so the Supervisor API can read ground truth for experiments.
-- The world has no explicit light node; lighting comes from `TexturedBackground`. Only `PBRAppearance` materials are lit; a classic `Material` renders black.
+- Lighting: a `DEF LIGHT DirectionalLight` pointing straight down (`intensity 3`) plus the `DEF BACKGROUND TexturedBackground` image-based light at a fixed `luminosity 0.3`. Only `PBRAppearance` materials are lit by the background; a classic `Material` stays dark.
+- ⚠️ Changing the background `luminosity` while the simulation runs wipes all Pen ink, and the board takes no new ink until Reload World. Vary the `DirectionalLight` instead (§6).
 
 ---
 
@@ -87,7 +89,9 @@ Useful facts about the world:
 | Robot A (X, red) | `(0, 2.2, 0.7)`, rot z +90°, `name "UR5e_A"` | Moves first |
 | Robot B (O, blue) | `(0, 3.3, 0.7)`, rot z −90°, `name "UR5e_B"` | Copy of A that faces A across the board |
 | Board | `DEF BOARD TicTacToeBoard`, center `(-0.1, 2.75, 0.701)`, `size 0.24` | Cell = size / 3 = 8 cm. The board center is `(0.55, ±0.10)` in each robot's base frame (UR5e reach ≈ 0.85 m). Changing `size` regenerates the node, which also clears the ink |
-| Light | ❌ not added yet (W6) | `TexturedBackgroundLight` or `DirectionalLight`. Its intensity is the variable in Experiment 2 |
+| Table | centre `(0, 2.75)`, 1.4 m along world y, top at z = 0.70 | Centred on the board, so both robot bases stand 15 cm inside the edge |
+| Light | `DEF LIGHT DirectionalLight`, direction `(0, 0, −1)`, `intensity 3`, no shadows | The variable of Experiment 2. Set from code with `lighting.py` (§6) |
+| Background | `DEF BACKGROUND TexturedBackground`, `luminosity 0.3` | Fixed: never change it while drawing (it wipes the ink) |
 | Pen holders (stretch) | — | Only needed for D8 / W8 |
 
 The crate and the two cubes from HW4 have been removed.
@@ -106,6 +110,8 @@ Both arms are the same `UR5e` PROTO and run the same controller (`ur5e_controlle
 
 > ⚠️ New Solid devices must be added **at the end** of `toolSlot`. The PROTO's hidden joint parameters are numbered by Solid order, so inserting one earlier crashes Webots on load.
 
+**Heading.** The flange z axis is kept vertical, and its heading is aligned with the board edges at startup (`PenTest.align_to_board`, using `frames.board_yaw_base`). This keeps the wrist camera square to the board (§4.3) and follows the board if it is rotated.
+
 **Pen tip (TCP).** The tilted pen tip sits off the flange axis. The controller measures it at startup with the Supervisor as `tip_offset = R06ᵀ(tip − p06)` ≈ `(0.014, 0.0006, −0.1775)` m in the flange frame (length 0.178 m). All drawing targets are **pen-tip** targets. IK solves for the flange at `tip − R·tip_offset`, with the pen kept vertical.
 
 **Pen up / down.**
@@ -117,7 +123,7 @@ Both arms are the same `UR5e` PROTO and run the same controller (`ur5e_controlle
 - Only the robot whose turn it is leaves home. The other one holds still at **HOME**.
 - HOME is the pen tip at `(0.30, 0, 0.25)` in the robot's own base frame: 13 cm back from the near edge of the board and 25 cm up.
 - In the offline simulation of the scripted game, the two arms never came closer than 17.4 cm, even while one was drawing in the row nearest the other.
-- Any new pose (the view pose in §4.3, X / O strokes) must keep the idle arm's HOME clear. Test with both arms running.
+- Any new pose (X / O strokes) must keep the idle arm's HOME clear. Test with both arms running. With A at the view pose (§4.3) and B at HOME, the arms stay at least 23.8 cm apart (offline simulation).
 
 ### 4.3 Camera design
 
@@ -133,8 +139,8 @@ A fixed overhead camera is still the backup if wrist-camera perception is too un
 **What the wrist camera sees**
 - 640×480, FOV 60°, f ≈ 554 px. Each robot's controller opens its own preview window (`Wrist Camera UR5e_A` / `UR5e_B`).
 - The camera is fixed to the hand, so its pose is known from FK of the joint angles. FK is accurate to about 1 mm, so at a known pose it acts as a calibrated pinhole camera.
-- **The pen tip is always at the same pixel**, about x ≈ 432 / 640, near the vertical middle, because the pen and the camera are both fixed to the hand. Moving the arm does not move it out of the image. Perception should **mask this fixed region**. At the test view it covers a little of the right border and of cell (1, 2).
-- A and B look at the board from opposite sides, so each sees it **rotated 180°** relative to the other. `perceive_board` must always return the board in the shared convention (§4.4), using the robot name to undo the rotation.
+- **The gripper fingers always cover the right ~quarter of the image** (x > ~495 px), and **the pen tip is always at about (445, 240)**. Both are fixed to the hand with the camera, so moving the arm never removes them. The view pose keeps the board to the left of them.
+- At the aligned heading, image right = the robot's base −y and image up = base +x. **A's image therefore shows the board exactly in the §4.4 layout** (row 0 at the top, col 0 on the left; checked in Webots). B looks from the opposite side, so its image is **rotated 180°** (row 2 at the top; from the geometry, not yet run in Webots). `perceive_board` must always return the board in the shared convention, using the robot name to undo the rotation.
 
 **The camera has two jobs in a turn**
 
@@ -143,7 +149,11 @@ A fixed overhead camera is still the backup if wrist-camera perception is too un
 | **VIEW**: read the board | Start of every turn, before choosing a move | 🔴 MVP | Move to a fixed view pose above the board, grab one frame, and run `perceive_board(img, robot)` → 3×3 of `'X'`/`'O'`/`None`. Cells are classified by red / blue ink pixel ratio (HSV, V1/V2) |
 | **ALIGN**: check before drawing | Hovering over the target cell with the pen up, before pen down | 🟢 Stretch | The camera sees the pen tip and the cell together. Correct the pixel error, then put the pen down (visual servoing, D6 option C, reuses HW4 code). This catches a wrong position *before* ink is laid, not after |
 
-**View pose (to be fixed in M4 / V2).** It has to see all 9 cells, keep the pen-tip region off the board if possible (put the board slightly left of the tip in the image), and stay clear of the idle arm at HOME. The HW4 bird-eye pose `[-0.1, -1.6, 1.6, -1.7, -1.6, 0]` already shows the whole board and is the starting point.
+**View pose (tested for A in Webots; reuse it for GO_TO_VIEW).** Implemented as `LightTest._view_tip()` in [light_test.py](controllers/ur5e_controller/light_test.py):
+- Pen tip 25 cm above the board centre (`VIEW_HEIGHT`), so the camera is about 0.43 m above the board.
+- Shifted 8 cm toward image-right (`VIEW_SHIFT`), which moves the board about 104 px left in the image, clear of the gripper and the pen tip.
+- Heading aligned with the board, so the board is upright in the image.
+- In A's image the grid lines are at **x = 109, 212, 316, 417 px** and **y = 86, 189, 293, 395 px** (cells ≈ 103 px). At this fixed pose V2 can cut cells along these lines without a perspective warp. The same code works in B's base frame (not yet run in Webots).
 
 **Pixel → world.** For the MVP the board pose is known: `frames.py` reads the board center and size from the Supervisor at startup, so cell centers come from `frames.cell_center_base()` and the camera only decides occupancy (D6 option A). Projecting `frames.board_corners_world()` through the camera pose also gives where each cell should appear in the image. For Experiment 1 (different board sizes), grid detection (V3) or this projection keeps the 3×3 split right.
 
@@ -206,9 +216,11 @@ OVER <X|O|draw>            # game over
 | `game_logic.py` *(new)* | P3 | Board state, winner check, move choice | `winner(board) -> 'X'\|'O'\|'draw'\|None`, `choose_move(board, mark) -> (r, c)` using minimax. A uses minimax; B uses minimax or random so games don't always tie |
 | `board_perception.py` *(new)* | P2 | Turns a camera image into board state | `perceive_board(img_bgr, robot) -> board[3][3]` with entries `'X'`/`'O'`/`None`, in the §4.4 convention, with the pen-tip pixels masked. Optional: `detect_grid(img) -> 4 corners in pixels` |
 | `drawing.py` *(new)* | P3 | Strokes for each mark | `mark_strokes(center_xy, mark, size) -> list[list[(x, y)]]`. X = 2 diagonal strokes; O = one closed 16-point polygon. Pen-tip targets in the base frame |
-| `frames.py` ✅ | P1 | Coordinate transforms | `world_to_base(p, name)`, `base_to_world(p, name)`, `set_board(...)`, `cell_size()`, `cell_center_world(r, c)`, `cell_center_base(r, c, name)`, `board_corners_world()` |
+| `frames.py` ✅ | P1 | Coordinate transforms | `world_to_base(p, name)`, `base_to_world(p, name)`, `set_board(...)`, `cell_size()`, `cell_center_world(r, c)`, `cell_center_base(r, c, name)`, `board_yaw_base(name)`, `board_corners_world()` |
 | `turns.py` ✅ | P1 | Turn-taking over the radio | `TurnLink` (§4.6) |
-| `pen_test.py` / `turn_test.py` ✅ | P1 | Drawing base class (IK to pen-tip targets, settle, pen up/down) and the scripted two-robot game | `PenTest`, `TurnTest(PenTest)` |
+| `pen_test.py` / `turn_test.py` ✅ | P1 | Drawing base class (IK to pen-tip targets, settle, pen up/down, heading aligned to the board) and the scripted two-robot game | `PenTest`, `TurnTest(PenTest)` |
+| `lighting.py` ✅ | P1 | Scene lighting for Experiment 2 | `Lighting(robot)`: `set_level(k)`, `set_light(direction=, color=, castShadows=, on=)`, `get()`, `reset()` |
+| `light_test.py` ✅ | P1 | Lighting test: view pose, frames under 9 conditions, red/blue pixel counts | `LightTest(TurnTest)`, `_view_tip()`, `ink_pixels(img)` |
 | `your_code_here.py` → `game` mode | P1 + P3 | New turn-based state machine (§4.5) | Keeps the `getRobotCommand(tt, current_q, img)` signature |
 | `ur5e_controller.py` ✅ | P1 | Device setup (Pen, Emitter, Receiver, camera), Supervisor sync of base and board poses, pen-tip calibration, mode switch from `controllerArgs` | |
 | `experiments/` *(new)* | P2 | Scripts and CSV output | See §6 |
@@ -272,6 +284,12 @@ Both experiments run **automatically** (Supervisor sets the condition → robots
 - **Trials:** a fixed set of pre-drawn board states × each level.
 - **Metric:** cell classification accuracy, **HSV vs. BGR**. This doubles as a "compare two implementations" result.
 - **Output:** `experiments/lighting.csv`: `intensity, method, trial, cells_correct`
+
+**Notes from W6 (`light_test`, 2026-12-05).** Set conditions with `lighting.py` from one robot only. `set_level(k)` scales the light intensity (k = 1 is `intensity 3`); `set_light()` changes colour, direction and shadows. All of these keep the ink. Do **not** change the background `luminosity`: it wipes the ink. Measured with a simple HSV red/blue count at A's view pose (two dashes, normal ≈ 384 red / 387 blue px on the board):
+- Brightness 0.25×–2× (mean gray 85–182, 28 % saturated from 1.5×): the counts **on the board** do not change; in dim light the brown table counts as red in the **whole frame** (48,735 px at 0.25×).
+- Cool light (0.4, 0.6, 1): the empty white board turns light blue, **≈ 2,600 false blue px on the board**. Warm light (1, 0.6, 0.3): the table turns red (119,421 px in the whole frame).
+- Light from 37° and shadows changed little (the straight-down light hides the arm's shadow under the gripper).
+- So brightness alone may give "everything works"; light colour, and anything outside the board, are where simple thresholds fail. Crop to the board before thresholding.
 
 ---
 
