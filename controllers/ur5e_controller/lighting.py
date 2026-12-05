@@ -15,13 +15,22 @@ Simulation is not enough). Found in Webots R2025a, DEVLOG Step 16. Set it in
 the world file instead. `scale_background=True` scales it as well, for
 experiments that do not draw after the change.
 
+`set_light(direction=..., color=..., castShadows=..., on=...)` changes the
+other DirectionalLight fields (all are fields of a base node, so they do not
+regenerate anything); `reset()` puts every value back to the world file.
+
 Only one robot should change the lighting (e.g. the one running the
 experiment); the change is seen by every camera in the world.
 
     from lighting import Lighting
     light = Lighting(robot)        # robot is a controller.Supervisor
     light.set_level(0.5)
+    light.set_light(color=[1.0, 0.6, 0.3], castShadows=True)
+    light.reset()
 """
+
+# DirectionalLight fields set_light() may change, with their Webots field type.
+LIGHT_FIELDS = {"direction": "SFVec3f", "color": "SFColor", "castShadows": "SFBool", "on": "SFBool"}
 
 
 class Lighting:
@@ -36,6 +45,9 @@ class Lighting:
         if missing:
             raise LookupError(f"no node with DEF {', '.join(missing)} in the world")
 
+        self._light = light
+        self._initial = {name: getattr(light.getField(name), f"get{kind}")()
+                         for name, kind in LIGHT_FIELDS.items()}
         self._intensity = light.getField("intensity")
         self._luminosity = background.getField("luminosity")
         self.base_intensity = self._intensity.getSFFloat()      # world-file values = level 1
@@ -66,8 +78,38 @@ class Lighting:
             field.setSFFloat(float(value))
             self._level = None      # no longer a single scale of the world values
 
+    def set_light(self, **values):
+        """Set DirectionalLight fields by name, e.g. direction=[1, 0, -1],
+        color=[1, 0.6, 0.3], castShadows=True, on=False."""
+        for name, value in values.items():
+            if name not in LIGHT_FIELDS:
+                raise ValueError(f"unknown light field {name!r}; use set_level() for intensity, "
+                                 f"or one of {sorted(LIGHT_FIELDS)}")
+            kind = LIGHT_FIELDS[name]
+            if kind in ("SFVec3f", "SFColor"):
+                value = [float(v) for v in value]
+                if len(value) != 3:
+                    raise ValueError(f"{name} needs 3 numbers, got {value}")
+                if kind == "SFColor" and not all(0 <= v <= 1 for v in value):
+                    raise ValueError(f"color values must be in [0, 1], got {value}")
+            else:
+                value = bool(value)
+            getattr(self._light.getField(name), f"set{kind}")(value)
+
+    def reset(self):
+        """Put the light back to the world-file values (level 1). The
+        background is only written if it was changed (writing it wipes the ink)."""
+        self.set_light(**self._initial)
+        self._intensity.setSFFloat(self.base_intensity)
+        if self._luminosity.getSFFloat() != self.base_luminosity:
+            self._luminosity.setSFFloat(self.base_luminosity)
+        self._level = 1.0
+
     def get(self):
         """Current values, e.g. for writing next to each CSV row."""
-        return {"level": self._level,
-                "intensity": self._intensity.getSFFloat(),
-                "luminosity": self._luminosity.getSFFloat()}
+        values = {"level": self._level,
+                  "intensity": self._intensity.getSFFloat(),
+                  "luminosity": self._luminosity.getSFFloat()}
+        for name, kind in LIGHT_FIELDS.items():
+            values[name] = getattr(self._light.getField(name), f"get{kind}")()
+        return values

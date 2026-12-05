@@ -13,14 +13,21 @@ from lighting import Lighting  # noqa: E402
 
 
 class FakeField:
+    """Stands in for every Webots field type (getSFFloat, setSFColor, ...)."""
     def __init__(self, value):
         self.value = value
+        self.writes = 0
 
-    def getSFFloat(self):
-        return self.value
+    def __getattr__(self, name):
+        if name.startswith("getSF"):
+            return lambda: self.value
+        if name.startswith("setSF"):
+            return self._set
+        raise AttributeError(name)
 
-    def setSFFloat(self, value):
+    def _set(self, value):
         self.value = value
+        self.writes += 1
 
 
 class FakeNode:
@@ -41,7 +48,8 @@ class FakeSupervisor:
 
 class LightingTest(unittest.TestCase):
     def setUp(self):
-        self.light = FakeNode(intensity=0.5)
+        self.light = FakeNode(intensity=0.5, direction=[0, 0, -1], color=[1, 1, 1],
+                              castShadows=False, on=True)
         self.bg = FakeNode(luminosity=1.0)
         self.lighting = Lighting(FakeSupervisor({"LIGHT": self.light, "BACKGROUND": self.bg}))
 
@@ -69,7 +77,30 @@ class LightingTest(unittest.TestCase):
         self.lighting.set(intensity=0.0)
         self.assertEqual(self.values(), (0.0, 1.0))
         self.assertIsNone(self.lighting.level())
-        self.assertEqual(self.lighting.get(), {"level": None, "intensity": 0.0, "luminosity": 1.0})
+        got = self.lighting.get()
+        self.assertEqual((got["level"], got["intensity"], got["luminosity"]), (None, 0.0, 1.0))
+
+    def test_set_light_and_reset(self):
+        self.lighting.set_level(0.5)
+        self.lighting.set_light(color=[1, 0.6, 0.3], direction=[1, 0, -1], castShadows=1)
+        f = self.light.fields
+        self.assertEqual(f["color"].value, [1.0, 0.6, 0.3])
+        self.assertEqual(f["direction"].value, [1.0, 0.0, -1.0])
+        self.assertIs(f["castShadows"].value, True)
+
+        self.lighting.reset()
+        self.assertEqual(f["color"].value, [1, 1, 1])
+        self.assertEqual(f["direction"].value, [0, 0, -1])
+        self.assertIs(f["castShadows"].value, False)
+        self.assertEqual(self.values(), (0.5, 1.0))
+        self.assertEqual(self.lighting.level(), 1.0)
+        self.assertEqual(self.bg.fields["luminosity"].writes, 0)   # background never written
+
+    def test_set_light_bad_values(self):
+        for bad in ({"intensity": 1.0}, {"colour": [1, 1, 1]}, {"color": [2, 0, 0]},
+                    {"direction": [0, -1]}):
+            with self.assertRaises(ValueError, msg=bad):
+                self.lighting.set_light(**bad)
 
     def test_negative_rejected(self):
         with self.assertRaises(ValueError):
