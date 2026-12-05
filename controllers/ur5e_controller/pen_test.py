@@ -148,8 +148,12 @@ class PenTest:
             if self.idx >= len(self.waypoints):
                 self.done = True
                 self.pen_down = False
-                print("[pen_test] done: line drawn, pen up")
+                self._on_finished()
         return list(cmd)
+
+    def _on_finished(self):
+        """Called once when the last waypoint is reached. Subclasses override it."""
+        print("[pen_test] done: line drawn, pen up")
 
     def _needs_settle(self):
         """True if the next segment switches the pen (down or up)."""
