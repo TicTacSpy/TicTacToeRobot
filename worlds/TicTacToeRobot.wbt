@@ -65,6 +65,9 @@ UR5e {
   translation 0 2.2 0.7
   rotation 0 0 1 1.570846325
   controller "ur5e_controller"
+  controllerArgs [
+    "pen_test"
+  ]
   supervisor TRUE
   toolSlot [
     Pose {
