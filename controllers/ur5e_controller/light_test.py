@@ -27,6 +27,11 @@ from turn_test import TurnTest
 
 WAIT_TICKS = 31          # time on each condition before the frame is saved (31 x 16 ms ≈ 0.5 s)
 VIEW_HEIGHT = 0.25       # pen-tip height above the board at the view pose (camera ~0.43 m up)
+# The gripper fingers always cover the right ~quarter of the wrist-camera
+# image. Moving the camera toward image-right (-x of the drawing flange
+# orientation, about base -y) slides the board left in the image:
+# 554 px * 0.08 m / 0.43 m ≈ 104 px, so the whole board is clear of the fingers.
+VIEW_SHIFT = 0.08
 OUT_DIR = Path(__file__).resolve().parents[2] / "output" / "light_test"
 
 CELLS = {"A": [(2, 1)], "B": [(0, 1)]}
@@ -46,10 +51,10 @@ SHOTS = [
 ]
 
 
-# Pixel boxes (x0, y0, x1, y1) in A's frame at this view pose, measured on
-# level_0.25.png: the board (minus the column hidden by the gripper) and the
-# red pen tip, which is always at the same pixels.
-BOARD_BOX = (232, 104, 500, 378)
+# Pixel boxes (x0, y0, x1, y1) in A's frame at this view pose: inside the
+# board (estimate: the box measured before VIEW_SHIFT, moved 104 px left),
+# and the red pen tip, which is always at the same pixels.
+BOARD_BOX = (128, 104, 396, 378)
 PEN_TIP_BOX = (425, 215, 470, 265)
 
 
@@ -84,8 +89,12 @@ class LightTest(TurnTest):
         self.wait = 0
 
     def _view_tip(self):
-        cx, cy, bz = self.board_center
-        return np.array([cx, cy, bz + VIEW_HEIGHT])
+        """Pen-tip target for the view pose: above the board centre, shifted
+        toward image-right so the board sits left of the gripper fingers."""
+        image_right = -self.rot[:, 0]          # base-frame direction of image +x
+        tip = self.board_center + VIEW_SHIFT * image_right
+        tip[2] = self.board_center[2] + VIEW_HEIGHT
+        return tip
 
     def _start_move(self):
         if self.cells or self.link.me != "A":
