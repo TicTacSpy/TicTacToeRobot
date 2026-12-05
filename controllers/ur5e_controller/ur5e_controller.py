@@ -25,6 +25,18 @@ except Exception:
 robot = Supervisor()
 timestep = int(robot.getBasicTimeStep())
 ROBOT_NAME = robot.getName()   # "UR5e_A" or "UR5e_B"; both arms share this controller
+
+# Both arms print into the same Webots console, so prefix every print() with
+# the robot name. Wrapping the builtin covers every module (pen_test,
+# your_code_here, teammates' code) without anyone changing their prints.
+import builtins
+_builtin_print = builtins.print
+def _print_with_robot_name(*args, sep=" ", **kwargs):
+    # Join with the caller's sep first, so the prefix is always followed by one space.
+    msg = (" " if sep is None else sep).join(str(a) for a in args)
+    _builtin_print(f"[{ROBOT_NAME}] {msg}", **kwargs)
+builtins.print = _print_with_robot_name
+
 print(f"[controller] robot = {ROBOT_NAME}")
 
 # -----------------------------------------------------------------------------
