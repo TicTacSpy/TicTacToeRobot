@@ -53,10 +53,11 @@ SHOTS = [
 
 # Pixel boxes (x0, y0, x1, y1) in A's frame at this view pose. With the
 # heading aligned to the board (PenTest.align_to_board) the board is upright
-# in the image. Estimate: centre (263, 241) and side ~308 px from the tilted
-# board's corners, minus a 12 px margin; to be re-measured.
+# in the image. Measured on level_1.00.png (Webots, 640x480): grid lines at
+# x = 109, 212, 316, 417 and y = 86, 189, 293, 395 px (cells ~103 px), so
+# the board spans x 108-418, y 85-396. BOARD_BOX is that minus 12 px.
 # The red pen tip is always at the same pixels.
-BOARD_BOX = (122, 99, 404, 382)
+BOARD_BOX = (120, 97, 406, 384)
 PEN_TIP_BOX = (425, 215, 470, 265)
 
 
