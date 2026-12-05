@@ -51,9 +51,10 @@ SHOTS = [
 ]
 
 
-# Pixel boxes (x0, y0, x1, y1) in A's frame at this view pose: inside the
-# board (estimate: the box measured before VIEW_SHIFT, moved 104 px left),
-# and the red pen tip, which is always at the same pixels.
+# Pixel boxes (x0, y0, x1, y1) in A's frame at this view pose. The board is
+# tilted ~6 deg in the image; its corners, measured on after_redraw.png, are
+# about (95,102) (400,72) (432,378) (127,410), so this box is the largest
+# upright one inside it. The red pen tip is always at the same pixels.
 BOARD_BOX = (128, 104, 396, 378)
 PEN_TIP_BOX = (425, 215, 470, 265)
 
