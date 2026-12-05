@@ -64,6 +64,7 @@ UR5e {
   hidden position_17_0 -0.7660397262631955
   translation 0 2.2 0.7
   rotation 0 0 1 1.570846325
+  name "UR5e_A"
   controller "ur5e_controller"
   controllerArgs [
     "pen_test"
@@ -154,6 +155,150 @@ UR5e {
           ]
           name "pen"
           inkColor 1 0 0
+          inkDensity 1
+          leadSize 0.005
+          maxDistance 0.01
+          write FALSE
+        }
+      ]
+    }
+  ]
+}
+# Robot B (O, blue pen): copy of A facing it across the board. Same
+# toolSlot order as A, so the hidden _N indices match. Shoulder pan starts
+# at +0.75 rad (A: -0.25) so B's arm is not over the board at startup.
+UR5e {
+  hidden position_0_0 0.75
+  hidden translation_1 0 0 0.163
+  hidden rotation_1 0 0 1 0.75
+  hidden position_1_0 -1.483214771047943
+  hidden translation_2 0 0.138 0
+  hidden rotation_2 0 1 0 0.08758122895204873
+  hidden position_2_0 1.9781565152075615
+  hidden translation_3 0 -0.131 0.425
+  hidden rotation_3 0 0.9999999999999999 0 1.9781565152075615
+  hidden position_3_0 -2.065692271500848
+  hidden translation_4 0 0 0.392
+  hidden rotation_4 0 -0.9999999999999999 0 0.4948962715008449
+  hidden position_4_0 -1.570792971413758
+  hidden translation_5 0 0.127 0
+  hidden rotation_5 0 0 -1 1.5707929714137583
+  hidden position_5_0 1.32098534096822
+  hidden translation_6 0 0 0.1
+  hidden rotation_6 0 1 0 1.3209853409682202
+  hidden position_7_0 0.7960563539209204
+  hidden position_7_1 0.7964652119845028
+  hidden position_7_2 0.7960343390158559
+  hidden position_7_3 0.7964430304196402
+  hidden translation_8 0 -0.030601 0.054904
+  hidden rotation_8 6.713454544321754e-08 0.38760142799467767 0.9218270624235775 3.141592972920096
+  hidden position_9_0 -0.7656502529109819
+  hidden translation_10 0 0.0061 0.0471
+  hidden rotation_10 -1 0 0 0.7656568668111438
+  hidden translation_12 0 -0.0127 0.06142
+  hidden rotation_12 6.716795996112791e-08 0.3877943471707212 0.9217459217715205 3.1415929728919885
+  hidden position_12_0 -0.7660591109745643
+  hidden translation_13 0 0.030601 0.054904
+  hidden rotation_13 1 0 0 0.7960343390158555
+  hidden position_14_0 -0.7656310348594104
+  hidden translation_15 0 0.0061 0.0471
+  hidden rotation_15 -1 0 0 0.7656417972946481
+  hidden translation_17 0 0.0127 0.06142
+  hidden rotation_17 1 0 0 0.7964519608783641
+  hidden position_17_0 -0.7660397262631955
+  translation 0 3.3 0.7
+  rotation 0 0 1 -1.570796
+  name "UR5e_B"
+  controller "ur5e_controller"
+  controllerArgs [
+    "pen_test"
+  ]
+  supervisor TRUE
+  toolSlot [
+    Pose {
+      rotation 1 0 0 -1.570796
+      children [
+        Robotiq2f85Gripper {
+          name "robotiq_2f85"
+        }
+      ]
+    }
+    Pose {
+      translation -0.05 0 0
+      rotation 0 0 1 1.570796
+      children [
+        Solid {
+          children [
+            Camera {
+              name "wrist_camera"
+              fieldOfView 1.0472
+              width 640
+              height 480
+              far 3
+            }
+          ]
+          name "wrist_cam_mount"
+          boundingObject Box {
+            size 0.02 0.02 0.03
+          }
+          physics Physics {
+            mass 0.05
+          }
+        }
+      ]
+    }
+    # Pen must stay LAST in toolSlot: the "hidden ..._N" lines above are
+    # indexed by Solid order, so inserting a Solid earlier crashes Webots.
+    # A Pen writes along its own -z axis. Rotation = Rz(20 deg) * Rx(90 deg):
+    # Rx(90) points -z along the tool axis (toolSlot +y), then the pen is
+    # tilted 20 deg toward the camera side (toolSlot -x) about the finger
+    # grasp point (0, 0.14, 0), so the tip shows in the wrist camera.
+    # Tip = grasp + 0.04 * (-sin20, cos20, 0).
+    Pose {
+      translation -0.01368 0.17759 0
+      rotation 0.970288 0.171088 0.171088 1.600955
+      children [
+        Pen {
+          children [
+            # Cone tip: apex at the Pen origin (where ink comes out),
+            # flipped so it points along -z (the writing direction).
+            Pose {
+              translation 0 0 0.0075
+              rotation 1 0 0 3.141593
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0 0 0.8
+                    roughness 0.5
+                    metalness 0
+                  }
+                  geometry Cone {
+                    bottomRadius 0.005
+                    height 0.015
+                  }
+                }
+              ]
+            }
+            # Pen body, starting where the cone ends.
+            Pose {
+              translation 0 0 0.055
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0 0 0.8
+                    roughness 0.5
+                    metalness 0
+                  }
+                  geometry Cylinder {
+                    height 0.08
+                    radius 0.005
+                  }
+                }
+              ]
+            }
+          ]
+          name "pen"
+          inkColor 0 0 1
           inkDensity 1
           leadSize 0.005
           maxDistance 0.01
