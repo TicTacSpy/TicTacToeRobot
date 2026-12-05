@@ -130,10 +130,11 @@ if pen:
 
 # Supervisor ground truth, used to check where the pen tip really is.
 self_node = robot.getSelf()
-try:
-    pen_node = robot.getFromDevice(pen) if pen else None
-except Exception:
-    pen_node = None
+# getFromDevice() takes the device's integer tag, not the Device object
+# (see Webots lib/controller/python/controller/supervisor.py).
+pen_node = robot.getFromDevice(pen._tag) if pen else None
+if pen and pen_node is None:
+    print("[pen] WARNING: could not get the Pen node from the Supervisor.")
 board_node = robot.getFromDef("BOARD")
 
 def world_to_base(p):
@@ -171,9 +172,20 @@ current_q  = [-0.343, -1.2, 1.5, -2.0, -1.57, 1.03]
 # Start from the arm's real joint angles (sensors are valid after one step).
 if robot.step(timestep) != -1:
     current_q = [m.getPositionSensor().getValue() for m in motors]
+    board_center = None
     if board_node is not None:
-        print(f"[board] center (Supervisor, base frame) = "
-              f"{np.round(world_to_base(board_node.getPosition()), 4)}")
+        board_center = world_to_base(board_node.getPosition())
+        print(f"[board] center (Supervisor, base frame) = {np.round(board_center, 4)}")
+
+    # Pen tip calibration: real tip (Supervisor) expressed in the FK flange
+    # frame, offset = R06^T (tip - p06). Works for any pen mounting/tilt.
+    if hasattr(rpwv, "calibrate") and pen_node is not None and board_center is not None:
+        T06 = rpwv.ik.getTransformMatrix(current_q)
+        tip = world_to_base(pen_node.getPosition())
+        tip_offset = T06[:3, :3].T @ (tip - T06[:3, 3])
+        rpwv.calibrate(tip_offset, board_center)
+        print(f"[pen] calibrated tip offset (flange frame) = {np.round(tip_offset, 4)}"
+              f" | length = {np.linalg.norm(tip_offset):.4f} m")
 
 last_pen_down = False
 

@@ -2,13 +2,14 @@
 
 Run it by setting the robot's controllerArgs to ["pen_test"] in the world.
 
-Sequence (all positions are the flange = t06 origin, in A's base frame):
+Sequence (all positions are pen-TIP targets in A's base frame):
     bird-eye joints -> above line start -> lower to pen height
     -> trace the line in 1 cm steps (pen down) -> lift (pen up) -> hold
 
-The pen is mounted PEN_LENGTH out along the tool axis, which points along
--z of t06. With the flange z axis kept vertical, the pen tip sits straight
-below the flange, so  flange_z = tip_z + PEN_LENGTH.
+The pen tip is a fixed offset from the flange (t06 origin), expressed in the
+flange frame: tip = p06 + R06 @ tip_offset. The pen is tilted in the gripper,
+so the offset is not a plain "PEN_LENGTH straight down"; ur5e_controller
+measures it with the Supervisor at startup and passes it to calibrate().
 """
 
 import numpy as np
@@ -20,8 +21,11 @@ from trajectory_generation import TrajectoryGeneration
 # HW4 overhead pose; its flange is roughly above the board (see DEVLOG Step 1).
 BIRD_EYE_Q = [-0.1, -1.6, 1.6, -1.7, -1.6, 0.0]
 
-PEN_LENGTH = 0.18   # flange -> pen tip along the tool axis (world: Pose translation 0 0.18 0)
-BOARD_Z = 0.001     # board top in A's base frame (world z 0.701 - base z 0.70)
+# Fallback tip offset in the flange frame if no Supervisor measurement:
+# 0.18 m along the tool axis, which is -z of t06.
+DEFAULT_TIP_OFFSET = np.array([0.0, 0.0, -0.18])
+DEFAULT_BOARD_CENTER = np.array([0.55, 0.10, 0.001])  # A's base frame (Supervisor, DEVLOG Step 5)
+
 PEN_GAP = 0.003     # tip height above the board when drawing; must be < Pen maxDistance (0.01)
 LIFT = 0.04         # pen-up height above the drawing height
 LINE_LEN = 0.10     # length of the test line
@@ -43,42 +47,50 @@ class PenTest:
         self.done = False
 
         bird = self.ik.getTransformMatrix(BIRD_EYE_Q)
-        self.rotvec = R.from_matrix(self._vertical(bird[:3, :3])).as_rotvec()
-        self.waypoints = self._build_waypoints(bird[:3, 3])
+        self.rot = self._vertical(bird[:3, :3])        # flange orientation while drawing
+        self.rotvec = R.from_matrix(self.rot).as_rotvec()
+        self.calibrate(DEFAULT_TIP_OFFSET, DEFAULT_BOARD_CENTER)
         self.idx = -1               # -1 = first segment, a plain joint move to BIRD_EYE_Q
 
     # ------------------------------------------------------------------
+    def calibrate(self, tip_offset, board_center):
+        """Set the pen tip offset (flange frame) and board centre (base frame),
+        then rebuild the waypoints."""
+        self.tip_offset = np.array(tip_offset, dtype=float)
+        self.board_center = np.array(board_center, dtype=float)
+        self.waypoints = self._build_waypoints()
+
     @staticmethod
     def _vertical(rot):
         """Keep the heading of `rot` but make its z axis point straight up,
-        so the pen (along -z) is exactly vertical."""
+        so the tool axis (-z) points straight down."""
         z = np.array([0.0, 0.0, 1.0])
         x = rot[:, 0] - rot[:, 0].dot(z) * z
         x /= np.linalg.norm(x)
         y = np.cross(z, x)
         return np.column_stack((x, y, z))
 
-    def _build_waypoints(self, center):
-        """List of (flange_position, pen_down_during_this_segment)."""
-        z_down = BOARD_Z + PEN_GAP + PEN_LENGTH
+    def _build_waypoints(self):
+        """List of (tip_position, pen_down_during_this_segment), centred on the board."""
+        cx, cy, board_z = self.board_center
+        z_down = board_z + PEN_GAP
         z_up = z_down + LIFT
-        y = center[1]
-        x0, x1 = center[0] - LINE_LEN / 2, center[0] + LINE_LEN / 2
+        x0, x1 = cx - LINE_LEN / 2, cx + LINE_LEN / 2
 
         wps = [
-            (np.array([x0, y, z_up]), False),      # above the start of the line
-            (np.array([x0, y, z_down]), False),    # lower to drawing height
+            (np.array([x0, cy, z_up]), False),      # above the start of the line
+            (np.array([x0, cy, z_down]), False),    # lower to drawing height
         ]
         n = int(round(LINE_LEN / STEP))
-        for i in range(1, n + 1):                  # trace, pen down
-            wps.append((np.array([x0 + i * STEP, y, z_down]), True))
-        wps.append((np.array([x1, y, z_up]), False))  # lift
+        for i in range(1, n + 1):                   # trace, pen down
+            wps.append((np.array([x0 + i * STEP, cy, z_down]), True))
+        wps.append((np.array([x1, cy, z_up]), False))  # lift
         return wps
 
     def tip_from_flange(self, current_q):
-        """Pen tip position in the base frame predicted by FK (for calibration)."""
+        """Pen tip position in the base frame predicted by FK."""
         T = self.ik.getTransformMatrix(current_q)
-        return T[:3, 3] - PEN_LENGTH * T[:3, 2]
+        return T[:3, 3] + T[:3, :3] @ self.tip_offset
 
     # ------------------------------------------------------------------
     def _start_segment(self, tt, current_q):
@@ -89,13 +101,14 @@ class PenTest:
             print("[pen_test] moving to bird-eye pose")
             return
 
-        pos, pen = self.waypoints[self.idx]
+        tip, pen = self.waypoints[self.idx]
         self.pen_down = pen
+        flange = tip - self.rot @ self.tip_offset
         self.goal_q = np.array(
-            self.ik.getInverseKinematics([*pos, *self.rotvec], current_q), dtype=float)
+            self.ik.getInverseKinematics([*flange, *self.rotvec], current_q), dtype=float)
 
         reached = self.ik.getTransformMatrix(self.goal_q)[:3, 3]
-        err_mm = 1000 * np.linalg.norm(reached - pos)
+        err_mm = 1000 * np.linalg.norm(reached - flange)
         if err_mm > 1.0:
             print(f"[pen_test] WARNING: IK off by {err_mm:.1f} mm at waypoint {self.idx}")
 
