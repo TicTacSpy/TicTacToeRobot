@@ -367,11 +367,15 @@ DEF ROOF Pose {
     }
   ]
 }
+# Centred on the board (y = 2.75) and 1.4 m deep along world y (its local x,
+# after the 90 deg rotation), so both robot bases (y = 2.2 and 3.3) stand
+# 15 cm inside the edge. Was centred at y = 2.642 and 1.2 m deep, which left
+# UR5e_B's base hanging past the edge.
 Table {
-  translation 0 2.64217 -2.62797e-05
+  translation 0 2.75 -2.62797e-05
   rotation 0 0 1 1.5708
   name "table(4)"
-  size 1.2 2.2 0.7
+  size 1.4 2.2 0.7
   feetSize 0.05 0.05
   trayAppearance Parquetry {
     type "light strip"
