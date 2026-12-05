@@ -1,9 +1,12 @@
-"""W2 pen test: robot A draws one straight 10 cm red line on the board.
+"""Pen test (W2/W3): the robot draws one straight 10 cm line on the board.
 
 Run it by setting the robot's controllerArgs to ["pen_test"] in the world.
+Works for both arms: everything is in the robot's own base frame, and each
+arm draws in the board row nearest to itself (ROW_OFFSET), along its base y
+axis, so A and B can run at the same time without meeting over the board.
 
-Sequence (all positions are pen-TIP targets in A's base frame):
-    bird-eye joints -> above line start -> lower to pen height
+Sequence (all positions are pen-TIP targets in the robot's base frame):
+    above line start -> lower to pen height
     -> trace the line in 1 cm steps (pen down) -> lift (pen up) -> hold
 
 The pen tip is a fixed offset from the flange (t06 origin), expressed in the
@@ -18,7 +21,9 @@ from scipy.spatial.transform import Rotation as R
 from inverse_kinematics import InverseKinematics
 from trajectory_generation import TrajectoryGeneration
 
-# HW4 overhead pose; its flange is roughly above the board (see DEVLOG Step 1).
+# HW4 overhead pose. Only its flange heading is used now (for the drawing
+# orientation); the arm no longer moves there, because A and B would both
+# end up over the board centre and collide.
 BIRD_EYE_Q = [-0.1, -1.6, 1.6, -1.7, -1.6, 0.0]
 
 # Fallback tip offset in the flange frame if no Supervisor measurement:
@@ -29,7 +34,8 @@ DEFAULT_BOARD_CENTER = np.array([0.55, 0.10, 0.001])  # A's base frame (Supervis
 PEN_GAP = 0.003     # tip height above the board when drawing; must be < Pen maxDistance (0.01)
 LIFT = 0.04         # pen-up height above the drawing height
 LINE_LEN = 0.10     # length of the test line
-STEP = 0.01         # spacing of trace waypoints, keeps the joint-space path close to a straight line
+ROW_OFFSET = -0.08  # draw one cell (0.08 m) closer to the robot than the board centre
+STEP = 0.01        # spacing of trace waypoints, keeps the joint-space path close to a straight line
 
 # The real joints lag the commanded trajectory (Webots position control), by
 # up to ~7 mm at the tip. Before the pen goes down or up, wait until the
@@ -58,7 +64,7 @@ class PenTest:
         self.rot = self._vertical(bird[:3, :3])        # flange orientation while drawing
         self.rotvec = R.from_matrix(self.rot).as_rotvec()
         self.calibrate(DEFAULT_TIP_OFFSET, DEFAULT_BOARD_CENTER)
-        self.idx = -1               # -1 = first segment, a plain joint move to BIRD_EYE_Q
+        self.idx = 0                # index of the waypoint being moved to
 
     # ------------------------------------------------------------------
     def calibrate(self, tip_offset, board_center):
@@ -79,20 +85,22 @@ class PenTest:
         return np.column_stack((x, y, z))
 
     def _build_waypoints(self):
-        """List of (tip_position, pen_down_during_this_segment), centred on the board."""
+        """List of (tip_position, pen_down_during_this_segment): a line along
+        the base y axis through the board row nearest to this robot."""
         cx, cy, board_z = self.board_center
         z_down = board_z + PEN_GAP
         z_up = z_down + LIFT
-        x0, x1 = cx - LINE_LEN / 2, cx + LINE_LEN / 2
+        x = cx + ROW_OFFSET
+        y0, y1 = cy - LINE_LEN / 2, cy + LINE_LEN / 2
 
         wps = [
-            (np.array([x0, cy, z_up]), False),      # above the start of the line
-            (np.array([x0, cy, z_down]), False),    # lower to drawing height
+            (np.array([x, y0, z_up]), False),       # above the start of the line
+            (np.array([x, y0, z_down]), False),     # lower to drawing height
         ]
         n = int(round(LINE_LEN / STEP))
         for i in range(1, n + 1):                   # trace, pen down
-            wps.append((np.array([x0 + i * STEP, cy, z_down]), True))
-        wps.append((np.array([x1, cy, z_up]), False))  # lift
+            wps.append((np.array([x, y0 + i * STEP, z_down]), True))
+        wps.append((np.array([x, y1, z_up]), False))  # lift
         return wps
 
     def tip_from_flange(self, current_q):
@@ -104,10 +112,8 @@ class PenTest:
     def _start_segment(self, tt, current_q):
         self.segment_start_tt = tt
         self.start_q = np.array(current_q, dtype=float)
-        if self.idx < 0:
-            self.goal_q = np.array(BIRD_EYE_Q, dtype=float)
-            print("[pen_test] moving to bird-eye pose")
-            return
+        if self.idx == 0:
+            print("[pen_test] moving above the line start")
 
         tip, pen = self.waypoints[self.idx]
         self.pen_down = pen
@@ -147,8 +153,6 @@ class PenTest:
 
     def _needs_settle(self):
         """True if the next segment switches the pen (down or up)."""
-        if self.idx < 0:
-            return False
         nxt = self.idx + 1
         next_pen = self.waypoints[nxt][1] if nxt < len(self.waypoints) else False
         return next_pen != self.pen_down
