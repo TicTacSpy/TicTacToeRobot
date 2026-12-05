@@ -22,7 +22,7 @@ import numpy as np
 from turn_test import TurnTest
 
 LEVELS = (0.25, 0.5, 1.0, 1.5, 2.0)
-WAIT_TICKS = 15          # let the renderer catch up after a change (0.24 s)
+WAIT_TICKS = 31          # time on each level before the frame is saved (31 x 16 ms ≈ 0.5 s)
 VIEW_HEIGHT = 0.25       # pen-tip height above the board at the view pose (camera ~0.43 m up)
 OUT_DIR = Path(__file__).resolve().parents[2] / "output" / "light_test"
 
