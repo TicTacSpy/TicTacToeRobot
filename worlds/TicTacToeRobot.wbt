@@ -10,6 +10,7 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/apartment_structure/protos/Wall.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/devices/robotiq/protos/Robotiq2f85Gripper.proto"
 EXTERNPROTO "../protos/UR5e.proto"
+EXTERNPROTO "../protos/TicTacToeBoard.proto"
 
 WorldInfo {
   info [
@@ -350,39 +351,11 @@ Table {
     colorOverride 0.333 0.341 0.325
   }
 }
-# Drawing board: Pen ink only shows on a textured Shape, and the Pen's ray
-# hits the bounding object, so the board needs both. 1 mm above the table
-# top (z = 0.70) to avoid z-fighting. No physics: it is static.
-DEF BOARD Solid {
+# Drawing board (protos/TicTacToeBoard.proto). 1 mm above the table top
+# (z = 0.70) to avoid z-fighting. Experiment 1 changes `size`.
+DEF BOARD TicTacToeBoard {
   translation -0.1 2.75 0.701
-  children [
-    Shape {
-      # PBRAppearance, not Appearance+Material: the world has no Light
-      # nodes, only the TexturedBackground's image-based lighting, which
-      # lights PBR materials only (a classic Material renders black).
-      appearance PBRAppearance {
-        baseColorMap ImageTexture {
-          url [
-            "textures/board_grid.png"
-          ]
-        }
-        roughness 1
-        metalness 0
-      }
-      geometry Plane {
-        size 0.24 0.24
-      }
-    }
-  ]
-  name "board"
-  boundingObject Pose {
-    translation 0 0 -0.0005
-    children [
-      Box {
-        size 0.24 0.24 0.001
-      }
-    ]
-  }
+  size 0.24
 }
 Pose {
   translation 0.1 2.75 -0.27
