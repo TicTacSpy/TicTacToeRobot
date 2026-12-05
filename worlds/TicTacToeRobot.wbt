@@ -218,7 +218,7 @@ DEF BOARD Solid {
       appearance PBRAppearance {
         baseColorMap ImageTexture {
           url [
-            "textures/board_blank.png"
+            "textures/board_grid.png"
           ]
         }
         roughness 1
