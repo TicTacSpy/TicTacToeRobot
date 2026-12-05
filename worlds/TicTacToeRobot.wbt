@@ -163,6 +163,16 @@ UR5e {
         }
       ]
     }
+    # Turn-taking radio (SPEC W5, message format in SPEC 4.4). Emitter and
+    # Receiver are Solids too, so they also go after everything else.
+    Emitter {
+      name "emitter"
+      channel 1
+    }
+    Receiver {
+      name "receiver"
+      channel 1
+    }
   ]
 }
 # Robot B (O, blue pen): copy of A facing it across the board. Same
@@ -306,6 +316,16 @@ UR5e {
           write FALSE
         }
       ]
+    }
+    # Turn-taking radio (SPEC W5, message format in SPEC 4.4). Emitter and
+    # Receiver are Solids too, so they also go after everything else.
+    Emitter {
+      name "emitter"
+      channel 1
+    }
+    Receiver {
+      name "receiver"
+      channel 1
     }
   ]
 }
