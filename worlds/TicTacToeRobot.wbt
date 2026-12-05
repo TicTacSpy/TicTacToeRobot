@@ -104,12 +104,14 @@ UR5e {
     }
     # Pen must stay LAST in toolSlot: the "hidden ..._N" lines above are
     # indexed by Solid order, so inserting a Solid earlier crashes Webots.
-    # Pen tip 0.18 m out along the tool axis (toolSlot +y), just past the
-    # gripper fingertips. A Pen writes along its own -z axis, so rotate
-    # +90 deg about x to point -z along toolSlot +y.
+    # A Pen writes along its own -z axis. Rotation = Rz(20 deg) * Rx(90 deg):
+    # Rx(90) points -z along the tool axis (toolSlot +y), then the pen is
+    # tilted 20 deg toward the camera side (toolSlot -x) about the finger
+    # grasp point (0, 0.14, 0), so the tip shows in the wrist camera.
+    # Tip = grasp + 0.04 * (-sin20, cos20, 0).
     Pose {
-      translation 0 0.18 0
-      rotation 1 0 0 1.570796
+      translation -0.01368 0.17759 0
+      rotation 0.970288 0.171088 0.171088 1.600955
       children [
         Pen {
           children [
