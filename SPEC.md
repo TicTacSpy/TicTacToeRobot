@@ -140,7 +140,7 @@ A fixed overhead camera is still the backup if wrist-camera perception is too un
 - 640×480, FOV 60°, f ≈ 554 px. Each robot's controller opens its own preview window (`Wrist Camera UR5e_A` / `UR5e_B`).
 - The camera is fixed to the hand, so its pose is known from FK of the joint angles. FK is accurate to about 1 mm, so at a known pose it acts as a calibrated pinhole camera.
 - **The gripper fingers always cover the right ~quarter of the image** (x > ~495 px), and **the pen tip is always at about (445, 240)**. Both are fixed to the hand with the camera, so moving the arm never removes them. The view pose keeps the board to the left of them.
-- At the aligned heading, image right = the robot's base −y and image up = base +x. **A's image therefore shows the board exactly in the §4.4 layout** (row 0 at the top, col 0 on the left; checked in Webots). B looks from the opposite side, so its image is **rotated 180°** (row 2 at the top; from the geometry, not yet run in Webots). `perceive_board` must always return the board in the shared convention, using the robot name to undo the rotation.
+- At the aligned heading, image right = the robot's base −y and image up = base +x. **A's image therefore shows the board exactly in the §4.4 layout** (row 0 at the top, col 0 on the left; checked in Webots). B looks from the opposite side, so its image is **rotated 180°**: image cell (i, j) = board (2−i, 2−j) (checked in Webots with `view_test`). `perceive_board` must always return the board in the shared convention, using the robot name to undo the rotation.
 
 **The camera has two jobs in a turn**
 
@@ -149,11 +149,11 @@ A fixed overhead camera is still the backup if wrist-camera perception is too un
 | **VIEW**: read the board | Start of every turn, before choosing a move | 🔴 MVP | Move to a fixed view pose above the board, grab one frame, and run `perceive_board(img, robot)` → 3×3 of `'X'`/`'O'`/`None`. Cells are classified by red / blue ink pixel ratio (HSV, V1/V2) |
 | **ALIGN**: check before drawing | Hovering over the target cell with the pen up, before pen down | 🟢 Stretch | The camera sees the pen tip and the cell together. Correct the pixel error, then put the pen down (visual servoing, D6 option C, reuses HW4 code). This catches a wrong position *before* ink is laid, not after |
 
-**View pose (tested for A in Webots; reuse it for GO_TO_VIEW).** Implemented as `LightTest._view_tip()` in [light_test.py](controllers/ur5e_controller/light_test.py):
+**View pose (tested for A and B in Webots; reuse it for GO_TO_VIEW).** Implemented as `LightTest._view_tip()` in [light_test.py](controllers/ur5e_controller/light_test.py):
 - Pen tip 25 cm above the board centre (`VIEW_HEIGHT`), so the camera is about 0.43 m above the board.
 - Shifted 8 cm toward image-right (`VIEW_SHIFT`), which moves the board about 104 px left in the image, clear of the gripper and the pen tip.
 - Heading aligned with the board, so the board is upright in the image.
-- In A's image the grid lines are at **x = 109, 212, 316, 417 px** and **y = 86, 189, 293, 395 px** (cells ≈ 103 px). At this fixed pose V2 can cut cells along these lines without a perspective warp. The same code works in B's base frame (not yet run in Webots).
+- The grid lines are at **x = 109, 212, 316, 417 px** and **y = 86, 189, 293, 395 px** (cells ≈ 103 px), **the same for A and B within 1 px**. At this fixed pose V2 can cut cells along these lines without a perspective warp; for B, flip the indices.
 
 **Pixel → world.** For the MVP the board pose is known: `frames.py` reads the board center and size from the Supervisor at startup, so cell centers come from `frames.cell_center_base()` and the camera only decides occupancy (D6 option A). Projecting `frames.board_corners_world()` through the camera pose also gives where each cell should appear in the image. For Experiment 1 (different board sizes), grid detection (V3) or this projection keeps the 3×3 split right.
 
@@ -221,6 +221,7 @@ OVER <X|O|draw>            # game over
 | `pen_test.py` / `turn_test.py` ✅ | P1 | Drawing base class (IK to pen-tip targets, settle, pen up/down, heading aligned to the board) and the scripted two-robot game | `PenTest`, `TurnTest(PenTest)` |
 | `lighting.py` ✅ | P1 | Scene lighting for Experiment 2 | `Lighting(robot)`: `set_level(k)`, `set_light(direction=, color=, castShadows=, on=)`, `get()`, `reset()` |
 | `light_test.py` ✅ | P1 | Lighting test: view pose, frames under 9 conditions, red/blue pixel counts | `LightTest(TurnTest)`, `_view_tip()`, `ink_pixels(img)` |
+| `view_test.py` ✅ | P1 | View-pose test: A and B each photograph the board from the view pose | `ViewTest(LightTest)` |
 | `your_code_here.py` → `game` mode | P1 + P3 | New turn-based state machine (§4.5) | Keeps the `getRobotCommand(tt, current_q, img)` signature |
 | `ur5e_controller.py` ✅ | P1 | Device setup (Pen, Emitter, Receiver, camera), Supervisor sync of base and board poses, pen-tip calibration, mode switch from `controllerArgs` | |
 | `experiments/` *(new)* | P2 | Scripts and CSV output | See §6 |

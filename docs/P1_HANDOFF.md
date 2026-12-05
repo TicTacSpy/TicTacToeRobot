@@ -63,7 +63,7 @@ Use one convention everywhere: `board[r][c]` from perception, `(r, c)` from game
 | row 1 | (1,0) | (1,1) | (1,2) |
 | row 2, nearest A | (2,0) | (2,1) | (2,2) |
 
-Arm A sits below row 2. **A's wrist-camera image at the viewing pose shows the board exactly like this table** (row 0 at the top, col 0 on the left; checked in Webots with dashes in (0,1), (2,1) and (1,0)). B sees the board from the other side, so its image should be rotated 180 deg (row 2 at the top, col 2 on the left); this follows from the geometry, but B's view has not been run in Webots yet. When in doubt, convert through world coordinates with `frames.py`. The same convention is drawn at the top of `controllers/ur5e_controller/frames.py`.
+Arm A sits below row 2. **A's wrist-camera image at the viewing pose shows the board exactly like this table** (row 0 at the top, col 0 on the left; checked in Webots with dashes in (0,1), (2,1) and (1,0)). B sees the board from the other side, so **its image is the same board rotated 180 deg** (row 2 at the top, col 2 on the left; checked in Webots with `view_test`): image cell (i, j) is board cell (2-i, 2-j). When in doubt, convert through world coordinates with `frames.py`. The same convention is drawn at the top of `controllers/ur5e_controller/frames.py`.
 
 ## Controller structure
 
@@ -74,6 +74,7 @@ Both arms run the same `ur5e_controller.py`; the robot's `controllerArgs` picks 
 | `["pen_test"]` | Draws one 10 cm line in the row nearest the arm | `pen_test.py` |
 | `["turn_test"]` | Arms take turns drawing dashes in cells | `turn_test.py` |
 | `["light_test"]` (current world) | Turn-taking dashes, then A photographs the board under 9 lighting conditions | `light_test.py` |
+| `["view_test"]` | A and B each draw a dash, then each photographs the board from its view pose (`view_A.png`, `view_B.png`) | `view_test.py` |
 | none | HW4 pick-and-place | `your_code_here.py` |
 
 A behaviour object needs `getRobotCommand(tt, current_q, img)` returning 6 joint angles plus the gripper flag, as before. The controller also uses these optional attributes:
@@ -137,8 +138,8 @@ Each arm perceives with its own wrist camera; the team decided not to add an ove
 - **Intrinsics**: 640x480, horizontal FOV 1.0472 rad (60 deg), so f is about 554 px. The image the controller passes to `getRobotCommand` is BGR (converted from Webots' BGRA).
 - **Camera pose**: toolSlot (-0.05, 0, 0), looking along the tool axis (straight down when the flange is vertical). FK of the arm gives the camera pose, and FK is accurate to about 1 mm. At the aligned heading, image right = the arm's base -y and image up = base +x.
 - **The gripper fingers always cover the right ~quarter of the image** (x > ~495 px), and the red pen tip is always at about (445, 240). Both are fixed to the camera, so moving the arm never clears them: keep the board left of them.
-- **Viewing pose (tested for A)**: `LightTest._view_tip()` in `light_test.py`. Pen tip 25 cm above the board centre, shifted 8 cm toward image-right (`VIEW_SHIFT`), heading aligned with the board. All 9 cells are visible and upright, clear of the gripper and the pen tip. It works in each arm's own base frame, so it should also work for B (not yet run in Webots). Reuse it for GO_TO_VIEW.
-- **Where the cells are in A's image at that pose** (measured in Webots): vertical grid lines at x = 109, 212, 316, 417 px, horizontal lines at y = 86, 189, 293, 395 px; cells are about 103 px. At this fixed pose you can cut cells along these lines (V2) without a perspective warp. If the board size changes (Experiment 1), the lines move: detect the grid (V3) or project `frames.board_corners_world()`.
+- **Viewing pose (tested for A and B)**: `LightTest._view_tip()` in `light_test.py`. Pen tip 25 cm above the board centre, shifted 8 cm toward image-right (`VIEW_SHIFT`), heading aligned with the board. All 9 cells are visible and upright, clear of the gripper and the pen tip, for both arms. Reuse it for GO_TO_VIEW.
+- **Where the cells are in the image at that pose** (measured in Webots, the same for A and B within 1 px): vertical grid lines at x = 109, 212, 316, 417 px, horizontal lines at y = 86, 189, 293, 395 px; cells are about 103 px. For B, flip the cell indices: image cell (i, j) is board (2-i, 2-j). B's own pen tip shows blue at the same pixels as A's red one. At this fixed pose you can cut cells along these lines (V2) without a perspective warp. If the board size changes (Experiment 1), the lines move: detect the grid (V3) or project `frames.board_corners_world()`.
 - **Ink**: A draws pure red (`inkColor 1 0 0`), B pure blue (`0 0 1`), opacity 1, line width 5 mm (about 6 px at the viewing pose; a 3 cm dash is about 385 px). Ink is lit by the scene, not emissive, so the old HW4 BGR thresholds will not hold; use HSV (red wraps around H = 0).
 - **Grid**: black 3 mm lines including a full outer border, so the board is the largest square contour (V3). The texture fills the whole board, so each cell is exactly size / 3.
 - **Retake test frames**: the scene is brighter than before W6 (mean gray 149 at level 1, was 114) and the viewing pose changed. Use the frames in `output/light_test/`, which every `light_test` run regenerates.
@@ -200,7 +201,6 @@ So brightness alone hardly affects the ink on the board; light colour and everyt
 ## Open items for the team
 
 - [ ] Confirm the cell convention above (row 0 nearest B, col 0 on world -x) for perception and game logic.
-- [ ] Run B at the viewing pose once in Webots and confirm its image is rotated 180 deg (P1 can do this).
 - [ ] Choose the Experiment 2 conditions (P2): brightness alone barely changes detection on the board; light colour and dim light are where simple thresholds fail.
 - [ ] Add a `game` mode to the controller for the M4 state machine (P3), reusing `_view_tip()` for GO_TO_VIEW.
 - [ ] W8 pen pickup (stretch): only if time is left after a full game and both experiments.
