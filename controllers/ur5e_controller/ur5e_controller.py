@@ -24,6 +24,8 @@ except Exception:
 # -----------------------------------------------------------------------------
 robot = Supervisor()
 timestep = int(robot.getBasicTimeStep())
+ROBOT_NAME = robot.getName()   # "UR5e_A" or "UR5e_B"; both arms share this controller
+print(f"[controller] robot = {ROBOT_NAME}")
 
 # -----------------------------------------------------------------------------
 # UR5e arm joints (6-DoF)
@@ -115,7 +117,7 @@ def _camera_step_preview():
     # Webots returns BGRA
     bgra = np.frombuffer(img_bytes, dtype=np.uint8).reshape((cam_h, cam_w, 4))
     bgr = cv2.cvtColor(bgra, cv2.COLOR_BGRA2BGR)
-    cv2.imshow("Wrist Camera", bgr)
+    cv2.imshow(f"Wrist Camera {ROBOT_NAME}", bgr)
     if cv2.waitKey(1) & 0xFF == 27:  # ESC closes
         cv2.destroyAllWindows()
     return bgr
