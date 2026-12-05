@@ -1,8 +1,15 @@
 """ur5e_controller controller."""
 
+import sys
+
 from controller import Robot, Supervisor
 import numpy as np
 from your_code_here import RobotPlacerWithVision
+
+# Behaviour is picked by the robot's controllerArgs in the world file:
+#   controllerArgs ["pen_test"]  -> W2 pen test (pen_test.py)
+#   (no args)                    -> HW4 pick-and-place (your_code_here.py)
+MODE = sys.argv[1] if len(sys.argv) > 1 else "hw4"
 
 # ===== Optional: fast live preview with OpenCV =====
 try:
@@ -114,17 +121,65 @@ def _camera_step_preview():
     return bgr
 
 # -----------------------------------------------------------------------------
+# Pen (in toolSlot, see the world file). The behaviour object sets pen_down.
+# -----------------------------------------------------------------------------
+pen = _safe_get_device("pen")
+if pen:
+    pen.write(False)
+    print("[pen] Pen device found.")
+
+# Supervisor ground truth, used to check where the pen tip really is.
+self_node = robot.getSelf()
+try:
+    pen_node = robot.getFromDevice(pen) if pen else None
+except Exception:
+    pen_node = None
+board_node = robot.getFromDef("BOARD")
+
+def world_to_base(p):
+    """World point -> this robot's base frame, from the Supervisor's pose."""
+    t = np.array(self_node.getPosition())
+    rot = np.array(self_node.getOrientation()).reshape(3, 3)
+    return rot.T @ (np.array(p) - t)
+
+def report_pen(tag, q):
+    """Print the real pen tip (Supervisor) next to the FK prediction."""
+    if pen_node is None:
+        return
+    tip_true = world_to_base(pen_node.getPosition())
+    msg = f"[pen] {tag}: tip (Supervisor, base frame) = {np.round(tip_true, 4)}"
+    if hasattr(rpwv, "tip_from_flange"):
+        tip_fk = rpwv.tip_from_flange(q)
+        diff_mm = 1000 * (tip_true - tip_fk)
+        msg += f" | FK = {np.round(tip_fk, 4)} | diff (mm) = {np.round(diff_mm, 1)}"
+    print(msg)
+
+# -----------------------------------------------------------------------------
 # Main loop
 # -----------------------------------------------------------------------------
 tt = 0
 
-rpwv = RobotPlacerWithVision()
+if MODE == "pen_test":
+    from pen_test import PenTest
+    rpwv = PenTest()
+else:
+    rpwv = RobotPlacerWithVision()
+print(f"[controller] mode = {MODE}")
 
 current_q  = [-0.343, -1.2, 1.5, -2.0, -1.57, 1.03]
 
+# Start from the arm's real joint angles (sensors are valid after one step).
+if robot.step(timestep) != -1:
+    current_q = [m.getPositionSensor().getValue() for m in motors]
+    if board_node is not None:
+        print(f"[board] center (Supervisor, base frame) = "
+              f"{np.round(world_to_base(board_node.getPosition()), 4)}")
+
+last_pen_down = False
+
 try:
     while robot.step(timestep) != -1:
-        
+
         bgr = _camera_step_preview()
 
         desired_command = rpwv.getRobotCommand(tt, current_q, bgr)
@@ -133,6 +188,12 @@ try:
 
         for j, motor in enumerate(motors):
             motor.setPosition(desired_command[j])
+
+        pen_down = bool(getattr(rpwv, "pen_down", False))
+        if pen and pen_down != last_pen_down:
+            pen.write(pen_down)
+            report_pen("pen DOWN" if pen_down else "pen UP", current_q)
+            last_pen_down = pen_down
 
         if desired_command[-1]:
             set_gripper_normalized(1) # closed
