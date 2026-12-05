@@ -105,6 +105,14 @@ def board():
     return {"center": _board["center"].copy(), "size": _board["size"], "yaw": _board["yaw"]}
 
 
+def board_yaw_base(name):
+    """Angle (rad) of the board's x edge in robot `name`'s base frame, in
+    (-pi, pi]. The board's edges run along this angle + k * 90 deg."""
+    _, rot = base_pose(name)
+    a = _board["yaw"] - np.arctan2(rot[1, 0], rot[0, 0])
+    return float(np.arctan2(np.sin(a), np.cos(a)))
+
+
 def cell_size():
     return _board["size"] / 3.0
 

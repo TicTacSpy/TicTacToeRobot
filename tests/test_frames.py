@@ -91,6 +91,13 @@ class FramesTest(unittest.TestCase):
         self.assertClose(corners[0], c + [-h, h, 0])    # (0,0) corner
         self.assertClose(corners[2], c + [h, -h, 0])    # (2,2) corner
 
+    def test_board_yaw_base(self):
+        # A's base is turned +90 deg, B's -90 deg; the board has yaw 0.
+        self.assertAlmostEqual(frames.board_yaw_base("A"), -np.pi / 2, places=4)
+        self.assertAlmostEqual(frames.board_yaw_base("B"), np.pi / 2, places=4)
+        frames.set_board(yaw=0.3)
+        self.assertAlmostEqual(frames.board_yaw_base("B"), np.pi / 2 + 0.3, places=4)
+
     def test_bad_cell(self):
         with self.assertRaises(ValueError):
             frames.cell_center_world(3, 0)
