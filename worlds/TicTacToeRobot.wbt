@@ -10,7 +10,6 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/apartment_structure/protos/Wall.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/devices/robotiq/protos/Robotiq2f85Gripper.proto"
 EXTERNPROTO "../protos/UR5e.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/factory/containers/protos/PlasticCrate.proto"
 
 WorldInfo {
   info [
@@ -100,6 +99,63 @@ UR5e {
         }
       ]
     }
+    # Pen must stay LAST in toolSlot: the "hidden ..._N" lines above are
+    # indexed by Solid order, so inserting a Solid earlier crashes Webots.
+    # Pen tip 0.18 m out along the tool axis (toolSlot +y), just past the
+    # gripper fingertips. A Pen writes along its own -z axis, so rotate
+    # +90 deg about x to point -z along toolSlot +y.
+    Pose {
+      translation 0 0.18 0
+      rotation 1 0 0 1.570796
+      children [
+        Pen {
+          children [
+            # Cone tip: apex at the Pen origin (where ink comes out),
+            # flipped so it points along -z (the writing direction).
+            Pose {
+              translation 0 0 0.0075
+              rotation 1 0 0 3.141593
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.8 0 0
+                    roughness 0.5
+                    metalness 0
+                  }
+                  geometry Cone {
+                    bottomRadius 0.005
+                    height 0.015
+                  }
+                }
+              ]
+            }
+            # Pen body, starting where the cone ends.
+            Pose {
+              translation 0 0 0.055
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.8 0 0
+                    roughness 0.5
+                    metalness 0
+                  }
+                  geometry Cylinder {
+                    height 0.08
+                    radius 0.005
+                  }
+                }
+              ]
+            }
+          ]
+          name "pen"
+          inkColor 1 0 0
+          inkDensity 1
+          leadSize 0.005
+          maxDistance 0.01
+          write FALSE
+        }
+      ]
+    }
   ]
 }
 TexturedBackground {
@@ -144,71 +200,38 @@ Table {
     colorOverride 0.333 0.341 0.325
   }
 }
-Transform {
-  translation -0.1 2.75 0.7
+# Drawing board: Pen ink only shows on a textured Shape, and the Pen's ray
+# hits the bounding object, so the board needs both. 1 mm above the table
+# top (z = 0.70) to avoid z-fighting. No physics: it is static.
+DEF BOARD Solid {
+  translation -0.1 2.75 0.701
   children [
     Shape {
-      appearance Appearance {
-        material Material {
-          emissiveColor 0.2 0.2 0.2
+      # PBRAppearance, not Appearance+Material: the world has no Light
+      # nodes, only the TexturedBackground's image-based lighting, which
+      # lights PBR materials only (a classic Material renders black).
+      appearance PBRAppearance {
+        baseColorMap ImageTexture {
+          url [
+            "textures/board_blank.png"
+          ]
         }
+        roughness 1
+        metalness 0
       }
       geometry Plane {
-        size 0.4 0.3
+        size 0.24 0.24
       }
     }
   ]
-}
-PlasticCrate {
-  translation -0.75 2.53 0.72
-  rotation 0 0 1 -0.261795307179586
-  name "plastic crate(2)"
-  size 0.5 0.5 0.2
-  color 0 1 0
-}
-Solid {
-  translation -0.2 2.8 0.7149541003096629
-  rotation -0.9565789776570354 -0.1842950323926525 0.22581408401605954 7.906711867935888e-17
-  children [
-    Shape {
-      appearance Appearance {
-        material Material {
-          emissiveColor 1 0 0
-        }
+  name "board"
+  boundingObject Pose {
+    translation 0 0 -0.0005
+    children [
+      Box {
+        size 0.24 0.24 0.001
       }
-      geometry Box {
-        size 0.03 0.03 0.03
-      }
-    }
-  ]
-  boundingObject Box {
-    size 0.03 0.03 0.03
-  }
-  physics Physics {
-    mass 0.1
-  }
-}
-Solid {
-  translation -0.01 2.71 0.7149541003096629
-  rotation -0.26235889250699057 -0.8763611173794013 -0.4039294535782613 4.2096557219195026e-17
-  children [
-    Shape {
-      appearance Appearance {
-        material Material {
-          emissiveColor 0 0 1
-        }
-      }
-      geometry Box {
-        size 0.03 0.03 0.03
-      }
-    }
-  ]
-  name "solid(1)"
-  boundingObject Box {
-    size 0.03 0.03 0.03
-  }
-  physics Physics {
-    mass 0.1
+    ]
   }
 }
 Pose {
