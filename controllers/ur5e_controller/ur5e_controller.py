@@ -10,6 +10,7 @@ from your_code_here import RobotPlacerWithVision
 # Behaviour is picked by the robot's controllerArgs in the world file:
 #   controllerArgs ["pen_test"]  -> W2 pen test (pen_test.py)
 #   controllerArgs ["turn_test"] -> W5 turn-taking test (turn_test.py), set on both arms
+#   controllerArgs ["light_test"] -> W6 lighting test (light_test.py), set on both arms
 #   (no args)                    -> HW4 pick-and-place (your_code_here.py)
 MODE = sys.argv[1] if len(sys.argv) > 1 else "hw4"
 
@@ -200,6 +201,14 @@ elif MODE == "turn_test":
     from turn_test import TurnTest
     link = TurnLink(robot, ROBOT_NAME[-1], timestep)   # "UR5e_A" -> "A"
     rpwv = TurnTest(ROBOT_NAME, link)
+elif MODE == "light_test":
+    from turns import TurnLink
+    from lighting import Lighting
+    from light_test import LightTest
+    link = TurnLink(robot, ROBOT_NAME[-1], timestep)
+    # Only A changes the lighting; B just draws its dash and waits.
+    lighting = Lighting(robot) if ROBOT_NAME.endswith("A") else None
+    rpwv = LightTest(ROBOT_NAME, link, lighting)
 else:
     rpwv = RobotPlacerWithVision()
 print(f"[controller] mode = {MODE}")
