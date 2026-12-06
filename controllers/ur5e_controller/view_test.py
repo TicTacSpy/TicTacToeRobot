@@ -14,9 +14,9 @@ Expected: view_A has red bottom-left, blue top-middle;
           view_B has red top-right, blue bottom-middle.
 """
 
-import light_test
-from light_test import LightTest
-from turn_test import HOME_TIP
+import controllers.ur5e_controller.experiment.light_test as light_test
+from controllers.ur5e_controller.experiment.light_test import LightTest
+from controllers.ur5e_controller.experiment.turn_test import HOME_TIP
 
 CELLS = {"A": [(2, 0)], "B": [(0, 1)]}
 

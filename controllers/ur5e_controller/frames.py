@@ -21,7 +21,7 @@ Seen from above with A at the bottom and B at the top, like a matrix:
      col 0 (world -x)  ->  col 2 (world +x)
             UR5e_A (X, red)
 
-board[r][c] in perception, (r, c) from game logic and "DONE A r c" messages
+board[r][c] in perception, (r, c) from game logic and "DONE A n r c" messages
 all use this convention, for both robots.
 
 The board pose and size are module state, not constants: Experiment 1 changes
