@@ -48,10 +48,10 @@ Slides are made on Sunday.
 | Game logic / turn taking | 🟡 Turn-taking ✅ (radio messages; `turn_test` plays a whole scripted game). Game logic not started (M1) | [turns.py](controllers/ur5e_controller/turns.py), [turn_test.py](controllers/ur5e_controller/turn_test.py) |
 | Experiments (board size, lighting) | 🟡 Hooks ready: board size is read from the Supervisor at startup; the light's brightness, colour, direction and shadows can be set from code (W6 ✅). Experiment scripts not written yet (E1, E2) | `sync_frames_from_supervisor()` in [ur5e_controller.py](controllers/ur5e_controller/ur5e_controller.py), [lighting.py](controllers/ur5e_controller/lighting.py), [light_test.py](controllers/ur5e_controller/light_test.py) |
 
-The controller picks a behaviour from the robot's `controllerArgs`:
+The controller picks a behaviour from the robot's `controllerArgs`. Shared test-world settings are read independently from [test_world_parameters.json](controllers/ur5e_controller/test_world_parameters.json):
 - `pen_test` draws one test line.
 - `turn_test` plays a scripted game of short dashes, with real turn-taking.
-- `light_test` draws two dashes with turn-taking, then A moves to its view pose and photographs the board under 9 lighting conditions (saved to `output/light_test/`). **Both robots currently run this mode.**
+- `light_test` runs a short X-win game under the configured lighting condition. A photographs the board during its second turn, then returns home and resumes play.
 - No argument runs the HW4 pick-and-place state machine in [your_code_here.py](controllers/ur5e_controller/your_code_here.py). It will be **replaced** by the `game` mode (M4).
 
 Useful facts about the world:
@@ -70,7 +70,7 @@ Useful facts about the world:
 | D1 | **Drawing in Webots requires a `Pen` device**, and ink only shows on objects that have a **texture** (`ImageTexture`) | A plain `Material` plane (like the current board) will not show any ink | Build the board as a `Solid` with an `ImageTexture` (white board with a black grid). Mount the `Pen` in the gripper `toolSlot`. Test this **first**. Check `Pen` fields: `inkColor`, `leadSize`, `maxDistance`, and which axis it paints along |
 | D2 | **Current color thresholds only work on emissive objects** | Cubes use `emissiveColor`, so a narrow BGR range `[0,0,110]–[10,10,255]` works. Pen ink is lit by the scene, so these thresholds break, especially in the lighting experiment | Switch to **HSV** thresholds (red wraps around H=0, so use two ranges) and use a pixel-ratio threshold per cell |
 | D3 | **Robot B's base frame** | FK/IK work in the robot's base frame. B sits across the table, rotated 180° relative to A | One `world_to_base(p, robot_name)` helper. Both robots run the **same controller** and branch on `robot.getName()` |
-| D4 | **Turn-taking between two controller processes** | Each Webots robot runs its own process, so they share no memory | `Emitter`/`Receiver` on a shared channel. Message: `"DONE <A\|B> <row> <col>"` |
+| D4 | **Turn-taking between two controller processes** | Each Webots robot runs its own process, so they share no memory | `Emitter`/`Receiver` on a shared channel. Sequenced message: `"DONE <A\|B> <move> <row> <col>"` |
 | D5 | **Simulation speed** | `joint_limit = 0.5 rad/s` → 0.008 rad/tick. A game can have up to 9 moves, each with several strokes, which takes minutes of sim time | Raise `joint_limit` for the demo if the motion stays stable. Speed up the video in editing |
 | D6 | **Pixel → world mapping** | Drawing needs cell centers in world coordinates, not pixels | **Option A (MVP):** the board pose is known (fixed in the world), so cell centers are computed directly and the camera only decides occupancy. **Option B:** pinhole projection using f ≈ 554 px, known camera height and a downward-looking camera. **Option C:** reuse the existing visual-servo loop to center the camera over the cell, then apply the camera→pen offset |
 | D7 | **Pen contact height** | Too high → no ink. Too low → the arm pushes into the table and IK/physics misbehave | Set `maxDistance` to a few mm. Calibrate a `PEN_DOWN_Z` once and a `PEN_UP_Z` about 3–5 cm higher. Mark the pen tip with its own TCP offset |
@@ -196,17 +196,17 @@ SIGNAL_DONE ◄── RETURN_HOME ◄── DRAW (per stroke: approach → pen d
 ```
 
 - Each robot keeps its own copy of the board from perception; the `DONE` messages are the cross-check.
-- `turn_test` already runs this loop without steps 2–4 (scripted cells, a 3 cm dash instead of X / O). The `game` mode can reuse it: subclass `PenTest`, override `_build_waypoints` / `_on_finished`, and add the VIEW / PERCEIVE / CHOOSE states.
+- `turn_test` already runs this loop without steps 2–4 (scripted cells and X / O strokes). The `game` mode can reuse it: subclass `PenTest`, override `_build_waypoints` / `_on_finished`, and add the VIEW / PERCEIVE / CHOOSE states.
 
 ### 4.6 Message format (Emitter/Receiver, channel 1)
 
 ```
-DONE <A|B> <row> <col>     # turn finished; row/col use §4.4
+DONE <A|B> <move> <row> <col>  # turn finished; move starts at 0 per sender
 OVER <X|O|draw>            # game over
 ```
 
 - Use `turns.TurnLink`: `my_turn`, `send_done(r, c)`, `send_over(result)`, `poll()`, `moves`, `game_over`, `result`.
-- A robot never receives its own messages. Badly formed messages are logged and ignored.
+- A robot never receives its own messages. Move numbers reject duplicate or stale handoffs; out-of-turn messages are ignored.
 - The robot that makes the last move sends `DONE` first, then `OVER`, so the other side can log the final move.
 
 ### 4.7 Modules (all in `controllers/ur5e_controller/`)
@@ -220,7 +220,8 @@ OVER <X|O|draw>            # game over
 | `turns.py` ✅ | P1 | Turn-taking over the radio | `TurnLink` (§4.6) |
 | `pen_test.py` / `turn_test.py` ✅ | P1 | Drawing base class (IK to pen-tip targets, settle, pen up/down, heading aligned to the board) and the scripted two-robot game | `PenTest`, `TurnTest(PenTest)` |
 | `lighting.py` ✅ | P1 | Scene lighting for Experiment 2 | `Lighting(robot)`: `set_level(k)`, `set_light(direction=, color=, castShadows=, on=)`, `get()`, `reset()` |
-| `light_test.py` ✅ | P1 | Lighting test: view pose, frames under 9 conditions, red/blue pixel counts | `LightTest(TurnTest)`, `_view_tip()`, `ink_pixels(img)` |
+| `light_test.py` ✅ | P1 | One lighting condition per run: view pose, frame, red/blue pixel counts | `LightTest(TurnTest)`, `_view_tip()`, `ink_pixels(img)` |
+| `world_parameters.py` / `test_world_parameters.json` | P1 | Shared board size and light condition, applied for every controller mode | `load_test_world_parameters()` |
 | `view_test.py` ✅ | P1 | View-pose test: A and B each photograph the board from the view pose | `ViewTest(LightTest)` |
 | `your_code_here.py` → `game` mode | P1 + P3 | New turn-based state machine (§4.5) | Keeps the `getRobotCommand(tt, current_q, img)` signature |
 | `ur5e_controller.py` ✅ | P1 | Device setup (Pen, Emitter, Receiver, camera), Supervisor sync of base and board poses, pen-tip calibration, mode switch from `controllerArgs` | |

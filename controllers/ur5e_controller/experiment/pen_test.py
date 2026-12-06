@@ -18,8 +18,8 @@ measures it with the Supervisor at startup and passes it to calibrate().
 import numpy as np
 from scipy.spatial.transform import Rotation as R
 
-from inverse_kinematics import InverseKinematics
-from trajectory_generation import TrajectoryGeneration
+from controllers.ur5e_controller.robotics_functions.inverse_kinematics import InverseKinematics
+from controllers.ur5e_controller.robotics_functions.trajectory_generation import TrajectoryGeneration
 
 # HW4 overhead pose. Only its flange heading is used now (for the drawing
 # orientation); the arm no longer moves there, because A and B would both

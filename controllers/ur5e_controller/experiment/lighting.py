@@ -32,6 +32,18 @@ experiment); the change is seen by every camera in the world.
 # DirectionalLight fields set_light() may change, with their Webots field type.
 LIGHT_FIELDS = {"direction": "SFVec3f", "color": "SFColor", "castShadows": "SFBool", "on": "SFBool"}
 
+LIGHT_CONDITIONS = {
+    "level_0.25": (0.25, {}),
+    "level_0.50": (0.50, {}),
+    "level_1.00": (None, {}),
+    "level_1.50": (1.50, {}),
+    "level_2.00": (2.00, {}),
+    "shadows": (None, {"castShadows": True}),
+    "warm": (None, {"color": [1.0, 0.6, 0.3]}),
+    "cool": (None, {"color": [0.4, 0.6, 1.0]}),
+    "oblique": (None, {"direction": [0.8, 0.0, -0.6]}),
+}
+
 
 class Lighting:
     def __init__(self, supervisor, light_def="LIGHT", background_def="BACKGROUND",
@@ -67,6 +79,18 @@ class Lighting:
     def level(self):
         """Last level set with set_level() (1.0 at start)."""
         return self._level
+
+    def set_condition(self, condition):
+        """Apply one named lighting condition, relative to the world-file values."""
+        if condition not in LIGHT_CONDITIONS:
+            raise ValueError(f"unknown light condition {condition!r}; "
+                             f"choose one of {sorted(LIGHT_CONDITIONS)}")
+        level, settings = LIGHT_CONDITIONS[condition]
+        self.reset()
+        if level is not None:
+            self.set_level(level)
+        if settings:
+            self.set_light(**settings)
 
     def set(self, intensity=None, luminosity=None):
         """Set absolute values; None leaves a value unchanged."""

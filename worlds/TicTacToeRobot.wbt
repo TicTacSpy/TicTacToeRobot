@@ -68,7 +68,7 @@ UR5e {
   name "UR5e_A"
   controller "ur5e_controller"
   controllerArgs [
-    "light_test"
+    "turn_test"
   ]
   supervisor TRUE
   toolSlot [
@@ -222,7 +222,7 @@ UR5e {
   name "UR5e_B"
   controller "ur5e_controller"
   controllerArgs [
-    "light_test"
+    "turn_test"
   ]
   supervisor TRUE
   toolSlot [

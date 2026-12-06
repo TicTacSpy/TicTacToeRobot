@@ -8,8 +8,8 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "controllers" / "ur5e_controller"))
-from lighting import Lighting  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from controllers.ur5e_controller.experiment.lighting import Lighting  # noqa: E402
 
 
 class FakeField:
@@ -95,6 +95,18 @@ class LightingTest(unittest.TestCase):
         self.assertEqual(self.values(), (0.5, 1.0))
         self.assertEqual(self.lighting.level(), 1.0)
         self.assertEqual(self.bg.fields["luminosity"].writes, 0)   # background never written
+
+    def test_set_condition(self):
+        self.lighting.set_condition("warm")
+        self.assertEqual(self.light.fields["color"].value, [1.0, 0.6, 0.3])
+        self.assertEqual(self.values(), (0.5, 1.0))
+
+        self.lighting.set_condition("level_0.25")
+        self.assertEqual(self.values(), (0.125, 1.0))
+        self.assertEqual(self.light.fields["color"].value, [1, 1, 1])
+
+        with self.assertRaises(ValueError):
+            self.lighting.set_condition("unknown")
 
     def test_set_light_bad_values(self):
         for bad in ({"intensity": 1.0}, {"colour": [1, 1, 1]}, {"color": [2, 0, 0]},

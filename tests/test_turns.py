@@ -71,11 +71,11 @@ class TurnsTest(unittest.TestCase):
     def test_alternation(self):
         self.a.send_done(2, 1)
         self.assertFalse(self.a.my_turn)
-        self.assertEqual(self.b.poll(), [("DONE", "A", 2, 1)])
+        self.assertEqual(self.b.poll(), [("DONE", "A", 0, 2, 1)])
         self.assertTrue(self.b.my_turn)
 
         self.b.send_done(0, 0)
-        self.assertEqual(self.a.poll(), [("DONE", "B", 0, 0)])
+        self.assertEqual(self.a.poll(), [("DONE", "B", 0, 0, 0)])
         self.assertTrue(self.a.my_turn)
         self.assertFalse(self.b.my_turn)
         self.assertEqual(self.a.moves, [("A", 2, 1), ("B", 0, 0)])
@@ -101,10 +101,27 @@ class TurnsTest(unittest.TestCase):
         self.assertTrue(self.a.my_turn)
 
     def test_parse(self):
-        self.assertEqual(parse("DONE B 0 2"), ("DONE", "B", 0, 2))
+        self.assertEqual(parse("DONE B 3 0 2"), ("DONE", "B", 3, 0, 2))
         self.assertEqual(parse("OVER draw"), ("OVER", "draw"))
-        for bad in ("DONE A 01 1", "DONE A 3 1", "DONE C 1 1", "OVER Z", "", "DONE A 1"):
+        for bad in ("DONE A 0 01 1", "DONE A 0 3 1", "DONE C 0 1 1",
+                    "DONE A -1 1 1", "OVER Z", "", "DONE A 1"):
             self.assertIsNone(parse(bad), bad)
+
+    def test_duplicate_move_does_not_grant_an_extra_turn(self):
+        self.a.send_done(0, 0)
+        self.b.poll()
+        self.b.send_done(0, 1)
+        self.a.poll()
+        self.a.send_done(1, 0)
+
+        self.radio.broadcast("B", "DONE B 0 0 1")
+        self.assertEqual(self.a.poll(), [])
+        self.assertFalse(self.a.my_turn)
+        self.assertEqual(self.a.expected_opponent_move, 1)
+
+    def test_cannot_send_done_without_turn(self):
+        with self.assertRaises(RuntimeError):
+            self.b.send_done(0, 0)
 
     def test_bad_arguments(self):
         with self.assertRaises(ValueError):

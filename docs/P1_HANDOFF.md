@@ -17,7 +17,7 @@ All P1 MVP tasks and W6 are done and merged into `dev`: two arms take turns draw
 | W7 .gitignore | Done | venv, caches, per-machine `runtime.ini`, Webots UI files, `output/` ignored |
 | W8 Pen pickup | Not started | Stretch goal; the pens are fixed in the grippers |
 
-The current world runs both arms in `light_test` mode: A draws a red dash in (2,1), B a blue dash in (0,1), A moves to its viewing pose, saves wrist-camera frames under 9 lighting conditions to `output/light_test/`, draws one more dash in (1,0) and ends the game (about 30 s of sim time). Switch `controllerArgs` to `["turn_test"]` for the plain turn-taking test.
+The checked-in world runs both arms in `turn_test` mode. Edit `controllers/ur5e_controller/test_world_parameters.json` to set the board size and light condition; those settings apply to every controller mode. For a lighting run, set both robots' `controllerArgs` to `["light_test"]`; A captures `output/light_test/<condition>.png` during its second turn, then the game continues to an X win. Supported conditions are `level_0.25`, `level_0.50`, `level_1.00`, `level_1.50`, `level_2.00`, `shadows`, `warm`, `cool`, and `oblique`.
 
 ## Setup after pulling dev
 
@@ -55,7 +55,7 @@ The HW4 crate and cubes are gone.
 
 ## Board cell convention
 
-Use one convention everywhere: `board[r][c]` from perception, `(r, c)` from game logic, and `DONE A r c` messages. Seen from above with A at the bottom and B at the top, it reads like a matrix:
+Use one convention everywhere: `board[r][c]` from perception, `(r, c)` from game logic, and sequenced `DONE A move r c` messages. Seen from above with A at the bottom and B at the top, it reads like a matrix:
 
 | UR5e_B side (world +y) | col 0 (world -x) | col 1 | col 2 (world +x) |
 | --- | --- | --- | --- |
@@ -73,7 +73,7 @@ Both arms run the same `ur5e_controller.py`; the robot's `controllerArgs` picks 
 | --- | --- | --- |
 | `["pen_test"]` | Draws one 10 cm line in the row nearest the arm | `pen_test.py` |
 | `["turn_test"]` | Arms take turns drawing dashes in cells | `turn_test.py` |
-| `["light_test"]` (current world) | Turn-taking dashes, then A photographs the board under 9 lighting conditions | `light_test.py` |
+| `["light_test"]` | Plays a short X-win game under the configured light; A photographs the board and resumes | `light_test.py` |
 | `["view_test"]` | A and B each draw a dash, then each photographs the board from its view pose (`view_A.png`, `view_B.png`) | `view_test.py` |
 | none | HW4 pick-and-place | `your_code_here.py` |
 

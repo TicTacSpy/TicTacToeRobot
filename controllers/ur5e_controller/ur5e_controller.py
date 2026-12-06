@@ -1,6 +1,11 @@
 """ur5e_controller controller."""
 
+from pathlib import Path
 import sys
+
+PROJECT_ROOT = str(Path(__file__).resolve().parents[2])
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
 
 from controller import Robot, Supervisor
 import numpy as np
@@ -10,7 +15,7 @@ from your_code_here import RobotPlacerWithVision
 # Behaviour is picked by the robot's controllerArgs in the world file:
 #   controllerArgs ["pen_test"]  -> W2 pen test (pen_test.py)
 #   controllerArgs ["turn_test"] -> W5 turn-taking test (turn_test.py), set on both arms
-#   controllerArgs ["light_test"] -> W6 lighting test (light_test.py), set on both arms
+#   controllerArgs ["light_test"] -> W6 lighting run using test_world_parameters.json
 #   controllerArgs ["view_test"]  -> view-pose test for A and B (view_test.py), set on both arms
 #   (no args)                    -> HW4 pick-and-place (your_code_here.py)
 MODE = sys.argv[1] if len(sys.argv) > 1 else "hw4"
@@ -155,6 +160,27 @@ if pen and pen_node is None:
     print("[pen] WARNING: could not get the Pen node from the Supervisor.")
 board_node = robot.getFromDef("BOARD")
 
+from controllers.ur5e_controller.experiment.lighting import Lighting
+from controllers.ur5e_controller.experiment.world_parameters import (
+    load_test_world_parameters,
+)
+
+WORLD_PARAMETERS = load_test_world_parameters()
+lighting = None
+if ROBOT_NAME.endswith("A"):
+    if board_node is None:
+        raise LookupError("no node with DEF BOARD in the world")
+    size_field = board_node.getField("size")
+    if size_field is None:
+        raise LookupError("DEF BOARD has no size field")
+    board_size = WORLD_PARAMETERS["board_size_m"]
+    if size_field.getSFFloat() != board_size:
+        size_field.setSFFloat(board_size)
+    lighting = Lighting(robot)
+    lighting.set_condition(WORLD_PARAMETERS["lighting_condition"])
+    print(f"[world_params] board_size_m={board_size}, "
+          f"lighting_condition={WORLD_PARAMETERS['lighting_condition']}")
+
 def sync_frames_from_supervisor():
     """Refresh frames.py with this robot's base pose and the board pose/size
     from the Supervisor (call after a step). Warns if the base pose differs
@@ -195,21 +221,19 @@ def report_pen(tag, q):
 tt = 0
 
 if MODE == "pen_test":
-    from pen_test import PenTest
+    from controllers.ur5e_controller.experiment.pen_test import PenTest
     rpwv = PenTest()
 elif MODE == "turn_test":
     from turns import TurnLink
-    from turn_test import TurnTest
+    from controllers.ur5e_controller.experiment.turn_test import TurnTest
     link = TurnLink(robot, ROBOT_NAME[-1], timestep)   # "UR5e_A" -> "A"
     rpwv = TurnTest(ROBOT_NAME, link)
 elif MODE == "light_test":
     from turns import TurnLink
-    from lighting import Lighting
-    from light_test import LightTest
+    from controllers.ur5e_controller.experiment.light_test import LightTest
     link = TurnLink(robot, ROBOT_NAME[-1], timestep)
-    # Only A changes the lighting; B just draws its dash and waits.
-    lighting = Lighting(robot) if ROBOT_NAME.endswith("A") else None
-    rpwv = LightTest(ROBOT_NAME, link, lighting)
+    rpwv = LightTest(ROBOT_NAME, link, lighting,
+                     WORLD_PARAMETERS["lighting_condition"])
 elif MODE == "view_test":
     from turns import TurnLink
     from view_test import ViewTest
@@ -222,6 +246,7 @@ current_q  = [-0.343, -1.2, 1.5, -2.0, -1.57, 1.03]
 
 # Start from the arm's real joint angles (sensors are valid after one step).
 if robot.step(timestep) != -1:
+    board_node = robot.getFromDef("BOARD")
     current_q = [m.getPositionSensor().getValue() for m in motors]
     sync_frames_from_supervisor()
     board_center = None
