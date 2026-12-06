@@ -4,10 +4,19 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from controllers.ur5e_controller.game_functions.drawing import mark_strokes  # noqa: E402
+from controllers.ur5e_controller.game_functions.drawing import (  # noqa: E402
+    mark_size_for_cell,
+    mark_strokes,
+)
 
 
 class DrawingTest(unittest.TestCase):
+    def test_mark_size_scales_with_cell_size(self):
+        self.assertAlmostEqual(mark_size_for_cell(0.08), 0.0552)
+        self.assertAlmostEqual(mark_size_for_cell(0.10), 0.069)
+        with self.assertRaises(ValueError):
+            mark_size_for_cell(0.0)
+
     def test_x_has_two_diagonal_strokes(self):
         strokes = mark_strokes((1.0, 2.0), "X", 0.06)
         self.assertEqual(len(strokes), 2)

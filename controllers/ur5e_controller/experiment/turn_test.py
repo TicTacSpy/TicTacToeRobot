@@ -15,7 +15,10 @@ convention (row 0 nearest B, row 2 nearest A, col 0 on the world -x side).
 import numpy as np
 
 import frames
-from controllers.ur5e_controller.game_functions.drawing import mark_strokes
+from controllers.ur5e_controller.game_functions.drawing import (
+    mark_size_for_cell,
+    mark_strokes,
+)
 from controllers.ur5e_controller.game_functions.game_logic import winner
 from turns import MARKS
 from controllers.ur5e_controller.experiment.pen_test import PenTest, PEN_GAP, LIFT, STEP
@@ -32,7 +35,6 @@ TEST_CELLS = {
     "A": [(0, 0), (0, 2), (1, 0), (1, 2), (2, 1)],
     "B": [(0, 1), (1, 1), (2, 0), (2, 2)],
 }
-MARK_SIZE = 0.055
 
 
 class TurnTest(PenTest):
@@ -72,7 +74,8 @@ class TurnTest(PenTest):
         z_down = centre[2] + PEN_GAP
         z_up = z_down + LIFT
         mark = MARKS[self.link.me]
-        strokes = mark_strokes(centre[:2], mark, MARK_SIZE)
+        mark_size = mark_size_for_cell(frames.cell_size())
+        strokes = mark_strokes(centre[:2], mark, mark_size)
 
         wps = []
         for stroke in strokes:

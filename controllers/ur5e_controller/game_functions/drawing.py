@@ -7,12 +7,22 @@ waypoints at the board's drawing height.
 
 import math
 
+MARK_CELL_FRACTION = 0.69
+
+
+def mark_size_for_cell(cell_size):
+    """Return a mark bounding size that occupies 69% of one board cell."""
+    cell_size = float(cell_size)
+    if not math.isfinite(cell_size) or cell_size <= 0:
+        raise ValueError("cell_size must be a positive finite number")
+    return cell_size * MARK_CELL_FRACTION
+
 
 def mark_strokes(center_xy, mark, size):
     """Return pen-down stroke point lists for an X or O.
 
     ``center_xy`` is (x, y), ``size`` is the side length of the mark's
-    bounding square,     and the mark is fitted to that bounding size.
+    bounding square, and the mark is fitted to that bounding size.
 
     X: two diagonal strokes.
     O: one 16-vertex polygon tracing a circle.

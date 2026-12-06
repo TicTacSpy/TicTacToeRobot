@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from controllers.ur5e_controller.world_parameters import load_test_world_parameters  # noqa: E402
+from controllers.ur5e_controller.experiment.world_parameters import load_test_world_parameters  # noqa: E402
 
 
 class WorldParametersTest(unittest.TestCase):
