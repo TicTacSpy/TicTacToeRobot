@@ -5,6 +5,7 @@ grasp point 2.5 mm lower than planned (as measured in Webots)."""
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -13,7 +14,10 @@ sys.path[:0] = [str(ROOT / "controllers" / "ur5e_controller"), str(ROOT)]
 
 import frames  # noqa: E402
 from controllers.ur5e_controller.experiment import light_test  # noqa: E402
-from controllers.ur5e_controller.experiment.pen_test import PenTest  # noqa: E402
+from controllers.ur5e_controller.experiment.pen_test import (  # noqa: E402
+    PenTest, SETTLE_WARNING_AFTER,
+)
+from controllers.ur5e_controller.experiment.turn_test import TurnTest  # noqa: E402
 from controllers.ur5e_controller.robotics_functions import view_pose  # noqa: E402
 from controllers.ur5e_controller.robotics_functions.pen_pickup import (  # noqa: E402
     GRASP_OFFSET, PenPickup, PickupFirst,
@@ -150,6 +154,35 @@ class ViewTipTest(unittest.TestCase):
 
     def test_output_dir_is_repo_output(self):
         self.assertEqual(light_test.OUT_DIR, ROOT / "output" / "light_test")
+
+
+class DrawingHeightTest(unittest.TestCase):
+    def test_settle_timeout_does_not_advance_pen_before_contact(self):
+        test = PenTest.__new__(PenTest)
+        test.goal_q = np.zeros(6)
+        test.measured_q = np.full(6, 0.01)
+        test.settle_start = 0
+        test.settle_warning_sent = False
+
+        self.assertFalse(test._settled(SETTLE_WARNING_AFTER + 1))
+        self.assertTrue(test.settle_warning_sent)
+
+        test.measured_q = np.zeros(6)
+        self.assertTrue(test._settled(SETTLE_WARNING_AFTER + 2))
+
+    def test_small_board_game_waypoints_target_surface(self):
+        board = {"center": np.array([-0.1, 2.75, 0.701]), "size": 0.1, "yaw": 0.0}
+        game = TurnTest.__new__(TurnTest)
+        game.robot_name = "UR5e_A"
+        game.board_est = board
+        game.link = SimpleNamespace(me="A")
+
+        waypoints = game._mark_waypoints(1, 1)
+        surface_z = frames.world_to_base(board["center"], game.robot_name)[2]
+        drawing_z = [point[2] for point, pen_down in waypoints if pen_down]
+
+        self.assertTrue(drawing_z)
+        np.testing.assert_allclose(drawing_z, surface_z, atol=1e-12)
 
 
 if __name__ == "__main__":

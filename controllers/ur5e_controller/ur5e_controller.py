@@ -208,11 +208,15 @@ def world_to_base(p):
     return frames.world_to_base(p, ROBOT_NAME)
 
 def report_pen(tag, q):
-    """Print the real pen tip (Supervisor) next to the FK prediction."""
+    """Print the real pen tip (Supervisor), board gap, and FK prediction."""
     if pen_node is None:
         return
     tip_true = world_to_base(pen_node.getPosition())
     msg = f"[pen] {tag}: tip (Supervisor, base frame) = {np.round(tip_true, 4)}"
+    if board_node is not None:
+        board_z = world_to_base(board_node.getPosition())[2]
+        gap_mm = 1000 * (tip_true[2] - board_z)
+        msg += f" | board gap = {gap_mm:+.1f} mm"
     if hasattr(rpwv, "tip_from_flange"):
         tip_fk = rpwv.tip_from_flange(q)
         diff_mm = 1000 * (tip_true - tip_fk)
@@ -324,10 +328,11 @@ try:
             motor.setPosition(desired_command[j])
 
         pen_down = bool(getattr(rpwv, "pen_down", False))
-        if pen and pen_down != last_pen_down:
-            pen.write(pen_down)
-            # Compare against FK of the MEASURED joints, so the diff shows
-            # FK/calibration error rather than tracking lag.
+        if pen_down != last_pen_down:
+            if pen:
+                pen.write(pen_down)
+            # PhysicalPen is a separate Robot, so report its Supervisor pose
+            # even when this UR5e has no Pen device in its toolSlot.
             report_pen("pen DOWN" if pen_down else "pen UP", measured_q)
             last_pen_down = pen_down
 

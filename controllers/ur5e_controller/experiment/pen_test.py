@@ -35,17 +35,18 @@ DEFAULT_BOARD_CENTER = np.array([0.55, 0.10, 0.001])  # A's base frame (Supervis
 # brings a whole game to ~78 s of sim time. The held pen stayed put in the
 # grasp test at 1.5 rad/s.
 JOINT_SPEED = 1.0
-PEN_GAP = 0.003     # tip height above the board when drawing; must be < Pen maxDistance (0.01)
+PEN_GAP = 0.0       # target the board surface; Pen maxDistance is 0.01 m
 LIFT = 0.04         # pen-up height above the drawing height
 LINE_LEN = 0.10     # length of the test line
 ROW_OFFSET = -0.08  # draw one cell (0.08 m) closer to the robot than the board centre
 STEP = 0.01        # spacing of trace waypoints, keeps the joint-space path close to a straight line
 
 # The real joints lag the commanded trajectory (Webots position control), by
-# up to ~7 mm at the tip. Before the pen goes down or up, wait until the
-# measured joints are this close to the goal, or until the timeout.
+# up to ~7 mm at the tip. Before the pen goes down or up, wait for the measured
+# joints to reach the goal. The timeout only triggers a warning; it must not
+# let the pen continue before the arm has settled.
 SETTLE_TOL = 1e-3       # rad (~0.5 mm at the tip)
-SETTLE_TIMEOUT = 125    # ticks (2 s)
+SETTLE_WARNING_AFTER = 125  # ticks (2 s)
 
 
 class PenTest:
@@ -63,6 +64,7 @@ class PenTest:
         self.done = False
         self.measured_q = None      # real joint angles, set by ur5e_controller every step
         self.settle_start = None    # tick when we started waiting for the arm to settle
+        self.settle_warning_sent = False
 
         bird = self.ik.getTransformMatrix(BIRD_EYE_Q)
         self.rot = self._vertical(bird[:3, :3])        # flange orientation while drawing
@@ -162,6 +164,7 @@ class PenTest:
             if self._needs_settle() and not self._settled(tt):
                 return list(cmd)                  # hold the goal until the arm catches up
             self.settle_start = None
+            self.settle_warning_sent = False
             self.idx += 1
             self.goal_q = None
             if self.idx >= len(self.waypoints):
@@ -188,7 +191,9 @@ class PenTest:
         err = np.max(np.abs(np.array(self.measured_q) - self.goal_q))
         if err < SETTLE_TOL:
             return True
-        if tt - self.settle_start > SETTLE_TIMEOUT:
-            print(f"[pen_test] WARNING: arm did not settle (max joint error {err:.4f} rad)")
-            return True
+        if (tt - self.settle_start > SETTLE_WARNING_AFTER
+                and not self.settle_warning_sent):
+            print(f"[pen_test] WARNING: arm has not settled (max joint error "
+                  f"{err:.4f} rad); holding position until it does")
+            self.settle_warning_sent = True
         return False

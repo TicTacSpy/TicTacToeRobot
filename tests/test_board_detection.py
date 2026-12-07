@@ -52,6 +52,46 @@ class DetectBoardTest(unittest.TestCase):
         a = (d["angle_deg"] + 45) % 90 - 45
         self.assertAlmostEqual(abs(a), 10.0, delta=1.0)
 
+    def test_scaled_and_shifted_board(self):
+        """Find the board's actual image position and size, not a larger scene contour."""
+        original = load("view_A.png")
+        for scale, dx, dy in ((0.8, 30, 20), (1.2, 20, 0)):
+            with self.subTest(scale=scale, dx=dx, dy=dy):
+                M = cv2.getRotationMatrix2D((263.0, 240.5), 0, scale)
+                M[0, 2] += dx
+                M[1, 2] += dy
+                img = cv2.warpAffine(original, M, (640, 480), borderValue=(45, 55, 75))
+                d = bd.detect_board(img)
+                self.assertIsNotNone(d)
+                np.testing.assert_allclose(d["center_px"], (263 + dx, 240.5 + dy), atol=1.5)
+                self.assertAlmostEqual(d["side_px"], 314.5 * scale, delta=3)
+                self.assertEqual(
+                    board_text(perceive_board(img, "UR5e_A", detection=d)),
+                    ".O.|...|X..",
+                )
+
+    def test_board_with_clipped_outer_border(self):
+        """Recover the full board when only its central grid lines are visible."""
+        img = np.full((480, 640, 3), 245, np.uint8)
+        for x in (155, 372):
+            cv2.line(img, (x, 0), (x, 479), (15, 15, 15), 8)
+        for y in (133, 349):
+            cv2.line(img, (0, y), (639, y), (15, 15, 15), 8)
+        cv2.line(img, (235, 213), (291, 269), (0, 0, 255), 10)
+        cv2.line(img, (235, 269), (291, 213), (0, 0, 255), 10)
+        cv2.circle(img, (480, 241), 42, (255, 0, 0), 9)
+
+        detection = bd.detect_board(img)
+        self.assertIsNotNone(detection)
+        np.testing.assert_allclose(detection["center_px"], (263, 240.5), atol=1)
+        self.assertAlmostEqual(detection["side_px"], 3 * 217 + bd.SIDE_OFFSET_PX, delta=2)
+        estimated_size = (detection["side_px"] - bd.SIDE_OFFSET_PX) * 0.43 / bd.FOCAL_PX
+        self.assertAlmostEqual(estimated_size, 0.5, delta=0.01)
+        self.assertEqual(
+            board_text(perceive_board(img, "UR5e_A", detection=detection)),
+            "...|.XO|...",
+        )
+
     def test_no_board(self):
         self.assertIsNone(bd.detect_board(np.full((480, 640, 3), 90, np.uint8)))
 

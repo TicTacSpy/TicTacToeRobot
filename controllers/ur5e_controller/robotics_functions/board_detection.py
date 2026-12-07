@@ -11,13 +11,16 @@ Detection (detect_board):
        lines and the brown table, so the result really changes with the
        lighting condition.
     3. Blank out the gripper fingers (x >= FINGER_X), dilate the edges by
-       1 px so the outline is closed, and take the outer contours.
+       1 px so the outline is closed, and find all contours. The outer scene
+       contour can merge with the board, so nested contours must be checked too.
     4. The board is the largest contour whose minimum-area rectangle is
        square (aspect 0.8-1.25) and filled (contour area / rectangle area
-       >= MIN_FILL).
+       >= MIN_FILL). If the outer border is outside the frame, infer the full
+       board from the spacing and centre of the visible internal grid lines.
     Returns the 4 corners (image order: top-left, top-right, bottom-right,
     bottom-left), centre, side and angle in pixels, and the edge strength
-    (90th percentile of the Sobel gradient magnitude along the outline).
+    (90th percentile of the Sobel gradient magnitude along the outline, or
+    along visible edges when the outline is clipped).
 
 Pixels -> table (board_from_detection): a pinhole camera looking straight
 down. Camera centre = flange + CAM_X along the flange x axis, CAM_Z above
@@ -38,7 +41,7 @@ import frames
 CANNY_LOW, CANNY_HIGH = 50, 150
 FINGER_X = 488            # the gripper fingers cover x > ~495 px
 MIN_SIDE_PX = 60
-MIN_FILL = 0.85
+MIN_FILL = 0.97
 
 FOCAL_PX = 320 / math.tan(math.radians(30))   # 554.26 px
 PRINCIPAL_PX = (320.0, 240.0)
@@ -56,6 +59,63 @@ def _order_corners(pts):
                     dtype=np.float32)
 
 
+def _grid_cell_geometry(edges):
+    """Estimate the board centre, cell spacing and angle from visible grid lines."""
+    height, width = edges.shape
+    min_length = max(80, min(height, width) // 4)
+    segments = cv2.HoughLinesP(edges, 1, math.pi / 180, threshold=80,
+                               minLineLength=min_length, maxLineGap=25)
+    if segments is None:
+        return None
+
+    horizontal, vertical, horizontal_angles = [], [], []
+    for segment in segments:
+        x1, y1, x2, y2 = (float(v) for v in segment.ravel())
+        dx, dy = x2 - x1, y2 - y1
+        length = math.hypot(dx, dy)
+        angle = math.degrees(math.atan2(dy, dx))
+        if abs(angle) <= 15 or abs(angle) >= 165:
+            if angle > 90:
+                angle -= 180
+            y = y1 + dy * (height / 2 - y1) / dx
+            horizontal.append((y, length))
+            horizontal_angles.append((angle, length))
+        elif abs(abs(angle) - 90) <= 15:
+            x = x1 + dx * (height / 2 - y1) / dy
+            vertical.append((x, length))
+
+    def centres(lines):
+        groups = []
+        tolerance = max(8, min(height, width) * 0.025)
+        for position, weight in sorted(lines):
+            if groups and position - groups[-1][-1][0] <= tolerance:
+                groups[-1].append((position, weight))
+            else:
+                groups.append([(position, weight)])
+        return [
+            sum(position * weight for position, weight in group)
+            / sum(weight for _, weight in group)
+            for group in groups
+            if sum(weight for _, weight in group) >= min_length
+        ]
+
+    xs, ys = centres(vertical), centres(horizontal)
+    if len(xs) not in (2, 4) or len(ys) != len(xs):
+        return None
+
+    x_gaps, y_gaps = np.diff(xs), np.diff(ys)
+    x_cell, y_cell = float(np.median(x_gaps)), float(np.median(y_gaps))
+    cell = (x_cell + y_cell) / 2
+    if cell < MIN_SIDE_PX / 3 or abs(x_cell - y_cell) > 0.2 * cell:
+        return None
+    if (np.ptp(x_gaps) > 0.2 * cell or np.ptp(y_gaps) > 0.2 * cell):
+        return None
+
+    angle = sum(a * weight for a, weight in horizontal_angles) \
+        / sum(weight for _, weight in horizontal_angles)
+    return (float(np.mean(xs)), float(np.mean(ys))), cell, angle
+
+
 def detect_board(img_bgr):
     """Find the board. Returns a dict (corners_px, center_px, side_px,
     angle_deg, edge_strength) or None if no square outline was found."""
@@ -64,7 +124,7 @@ def detect_board(img_bgr):
     edges = cv2.Canny(blur, CANNY_LOW, CANNY_HIGH)
     edges[:, FINGER_X:] = 0
     edges = cv2.dilate(edges, np.ones((3, 3), np.uint8))
-    contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
 
     best = None
     for c in contours:
@@ -76,23 +136,38 @@ def detect_board(img_bgr):
             continue
         if best is None or w * h > best[1][0] * best[1][1]:
             best = rect
-    if best is None:
+    grid = _grid_cell_geometry(edges)
+    if grid is not None and (best is None or
+                             (best[1][0] + best[1][1]) / 2 < 2.5 * grid[1]):
+        center, cell, angle = grid
+        side = 3 * cell + SIDE_OFFSET_PX
+        a = math.radians(angle)
+        right = np.array([math.cos(a), math.sin(a)]) * side / 2
+        down = np.array([-math.sin(a), math.cos(a)]) * side / 2
+        c = np.array(center)
+        corners = _order_corners([c - right - down, c + right - down,
+                                  c + right + down, c - right + down])
+    elif best is not None:
+        corners = _order_corners(cv2.boxPoints(best))
+        top = corners[1] - corners[0]
+        angle = math.degrees(math.atan2(top[1], top[0]))
+        side = (best[1][0] + best[1][1]) / 2
+    else:
         return None
-
-    corners = _order_corners(cv2.boxPoints(best))
-    top = corners[1] - corners[0]
-    angle = math.degrees(math.atan2(top[1], top[0]))
 
     # Edge strength: Sobel gradient magnitude along the outline.
     gx = cv2.Sobel(gray.astype(np.float32), cv2.CV_32F, 1, 0, ksize=3)
     gy = cv2.Sobel(gray.astype(np.float32), cv2.CV_32F, 0, 1, ksize=3)
     band = np.zeros(gray.shape, np.uint8)
     cv2.polylines(band, [corners.astype(np.int32)], True, 255, thickness=7)
-    strength = float(np.percentile(np.hypot(gx, gy)[band > 0], 90))
+    outline_strength = np.hypot(gx, gy)[band > 0]
+    if not outline_strength.size:
+        outline_strength = np.hypot(gx, gy)[edges > 0]
+    strength = float(np.percentile(outline_strength, 90))
 
     return {"corners_px": corners,
             "center_px": tuple(float(v) for v in corners.mean(axis=0)),
-            "side_px": float((best[1][0] + best[1][1]) / 2),
+            "side_px": float(side),
             "angle_deg": angle,
             "edge_strength": strength}
 
