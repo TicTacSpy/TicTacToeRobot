@@ -1,20 +1,35 @@
-"""Turn-taking test (SPEC W5): A and B take turns drawing X/O marks, signalling
-each other over the radio, until the board has a winner or is full.
+"""Turn-taking game (SPEC W5 / 4.5): A and B take turns drawing X/O marks,
+signalling each other over the radio, until the board has a winner or is full.
 
 Run it by setting both robots' controllerArgs to ["turn_test"] in the world.
 
-States:  HOME -> WAIT -> DRAW (X or O in a cell, then back home) -> send DONE
-         -> WAIT -> ...      The last move checks the board for a winner or
-         a full board and sends OVER. Receiving OVER also ends in OVER.
+States:  HOME -> WAIT -> LOOK (move the wrist camera to the view pose)
+         -> SEE (wait SEE_TICKS, take a frame, perceive_board -> 3x3 board,
+            cross-check it with the DONE move log, choose a cell with minimax)
+         -> DRAW (X or O in that cell, then back home) -> send DONE -> WAIT ...
+         The last move checks the board for a winner or a full board and
+         sends OVER. Receiving OVER also ends in OVER.
+
+If the camera's board disagrees with the move log, the robot prints a
+perception error and plays from the move log, so the game goes on (SPEC 4.5).
+Each frame is saved to output/game/move<n>_<A|B>.png.
 
 Motion (waypoints, IK, settling, pen calibration) is inherited from PenTest.
 Cell positions come from frames.cell_center_base(), using the agreed cell
 convention (row 0 nearest B, row 2 nearest A, col 0 on the world -x side).
 """
 
+from pathlib import Path
+
+import cv2
 import numpy as np
 
 import frames
+from controllers.ur5e_controller.robotics_functions.board_perception import (
+    board_text,
+    perceive_board,
+)
+from controllers.ur5e_controller.robotics_functions.view_pose import view_tip
 from controllers.ur5e_controller.game_functions.drawing import (
     mark_size_for_cell,
     mark_strokes,
@@ -28,6 +43,8 @@ from controllers.ur5e_controller.experiment.pen_test import PenTest, PEN_GAP, LI
 # of the board while the other one draws.
 HOME_TIP = np.array([0.30, 0.0, 0.25])
 DASH_LEN = 0.03     # length of the dash drawn in a cell
+SEE_TICKS = 31      # wait at the view pose before taking the frame (0.5 s): the arm settles
+GAME_OUT_DIR = Path(__file__).resolve().parents[3] / "output" / "game"
 
 # Alternate scripted moves through all nine cells. This avoids declaring a
 # draw merely because one arm ran out of entries in a demonstration list.
@@ -42,8 +59,11 @@ class TurnTest(PenTest):
     # (light_test / view_test need a fixed game, so they turn this off).
     USE_MINIMAX = True
     # Chance that each robot plays a random cell instead of the minimax move.
-    # Both robots slip sometimes, so either side can win.
-    MISTAKE_RATE = {"A": 0.1, "B": 0.1}
+    # A moves first, so it slips more often: in 4000 simulated games
+    # A wins 26 %, B 35 %, draw 39 % (with 10 % each, 68 % were draws).
+    MISTAKE_RATE = {"A": 0.4, "B": 0.2}
+    # True: look at the board with the wrist camera before every move.
+    USE_CAMERA = True
 
     def __init__(self, robot_name, link):
         """robot_name: "UR5e_A"/"UR5e_B" (for frames). link: a turns.TurnLink."""
@@ -52,6 +72,8 @@ class TurnTest(PenTest):
         self.cells = list(TEST_CELLS[link.me])
         self.cell = None
         self.state = "HOME"
+        self.see_wait = 0
+        self.vision = {"agree": 0, "disagree": 0}
         super().__init__()          # builds the first waypoints: go home
 
     def _build_waypoints(self):
@@ -120,10 +142,38 @@ class TurnTest(PenTest):
             elif self.link.my_turn:
                 self._start_move()
 
+        if self.state == "SEE":
+            self.ik.setTransformMatrix(current_q)
+            self.see_wait -= 1
+            if self.see_wait <= 0 and current_image_bgr is not None:
+                self._choose_and_draw(self._read_board(current_image_bgr))
+            return [*current_q, self.box_held]       # hold still while looking
+
         if self.state in ("WAIT", "OVER"):
             self.ik.setTransformMatrix(current_q)
             return [*current_q, self.box_held]       # hold still
         return super().getRobotCommand(tt, current_q, current_image_bgr)
+
+    def _view_tip(self):
+        """Pen-tip target of the view pose (robotics_functions/view_pose.py)."""
+        return view_tip(self.board_center, self.rot, self.tip_offset)
+
+    def _read_board(self, img):
+        """Perceive the board, save the frame, cross-check with the move log.
+        Returns the board to play from."""
+        seen = perceive_board(img, self.robot_name, frames.board()["size"])
+        logged = self._board_from_moves()
+        n = len(self.link.moves)
+        GAME_OUT_DIR.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(GAME_OUT_DIR / f"move{n}_{self.link.me}.png"), img)
+        if seen == logged:
+            self.vision["agree"] += 1
+            print(f"[vision] camera sees {board_text(seen)}, matches the move log")
+            return seen
+        self.vision["disagree"] += 1
+        print(f"[vision] PERCEPTION ERROR: camera sees {board_text(seen)}, "
+              f"move log says {board_text(logged)}; playing from the move log")
+        return logged
 
     def _board_from_moves(self):
         """Rebuild the 3x3 board from every DONE move seen so far."""
@@ -133,8 +183,19 @@ class TurnTest(PenTest):
         return board
 
     def _start_move(self):
+        if self.USE_CAMERA:
+            self.waypoints = [(self._view_tip(), False)]
+            self.idx = 0
+            self.goal_q = None
+            self.done = False
+            self.state = "LOOK"
+            print("[turn_test] my turn: looking at the board")
+            return
+        self._choose_and_draw(self._board_from_moves())
+
+    def _choose_and_draw(self, board):
         if self.USE_MINIMAX:
-            self.cell = choose_move(self._board_from_moves(), MARKS[self.link.me],
+            self.cell = choose_move(board, MARKS[self.link.me],
                                     mistake_rate=self.MISTAKE_RATE[self.link.me])
             if self.cell is None:
                 print("[turn_test] board is full, nothing to play")
@@ -157,6 +218,9 @@ class TurnTest(PenTest):
         if self.state == "HOME":
             self.state = "WAIT"
             print("[turn_test] at home, waiting for my turn")
+        elif self.state == "LOOK":
+            self.state = "SEE"
+            self.see_wait = SEE_TICKS
         elif self.state == "DRAW":
             r, c = self.cell
             self.link.send_done(r, c)
@@ -169,6 +233,7 @@ class TurnTest(PenTest):
             if result is not None:
                 self.link.send_over(result)
                 self.state = "OVER"
-                print(f"[turn_test] game over: {result}")
+                print(f"[turn_test] game over: {result} | camera agreed with the move log "
+                      f"{self.vision['agree']}/{sum(self.vision.values())} times")
             else:
                 self.state = "WAIT"

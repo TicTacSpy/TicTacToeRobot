@@ -20,16 +20,8 @@ from controllers.ur5e_controller.experiment.lighting import LIGHT_CONDITIONS
 from controllers.ur5e_controller.experiment.turn_test import HOME_TIP, TurnTest
 
 WAIT_TICKS = 31          # time on each condition before the frame is saved (31 x 16 ms ≈ 0.5 s)
-VIEW_HEIGHT = 0.25       # pen-tip height above the board at the view pose (camera ~0.43 m up)
-# The gripper fingers always cover the right ~quarter of the wrist-camera
-# image. Moving the camera toward image-right (-x of the drawing flange
-# orientation, about base -y) slides the board left in the image:
-# 554 px * 0.08 m / 0.43 m ≈ 104 px, so the whole board is clear of the fingers.
-VIEW_SHIFT = 0.08
-# Tip offset (flange frame) of the pen fixed in the toolSlot when the view
-# pose and the pixel numbers below were measured. Since W8 the arms hold a
-# picked-up pen with a different offset; _view_tip() compensates.
-VIEW_TIP_OFFSET = np.array([0.014, 0.0006, -0.1775])
+# The view pose (VIEW_HEIGHT, VIEW_SHIFT, VIEW_TIP_OFFSET) now lives in
+# robotics_functions/view_pose.py; TurnTest._view_tip() uses it.
 # repo/output/light_test (this file is repo/controllers/ur5e_controller/experiment/light_test.py)
 OUT_DIR = Path(__file__).resolve().parents[3] / "output" / "light_test"
 
@@ -70,6 +62,7 @@ def ink_pixels(bgr, on_board_only=False):
 
 class LightTest(TurnTest):
     USE_MINIMAX = False     # this test plays a fixed scripted game
+    USE_CAMERA = False      # and draws without looking first (it looks on its own)
 
     def __init__(self, robot_name, link, lighting, condition="level_1.00"):
         """lighting: a lighting.Lighting (only used by A)."""
@@ -87,17 +80,6 @@ class LightTest(TurnTest):
 
         if self.lighting is not None:
             print(f"[light_test] using condition {condition}")
-
-    def _view_tip(self):
-        """Pen-tip target for the view pose: above the board centre, shifted
-        toward image-right so the board sits left of the gripper fingers."""
-        image_right = -self.rot[:, 0]          # base-frame direction of image +x
-        tip = self.board_center + VIEW_SHIFT * image_right
-        tip[2] = self.board_center[2] + VIEW_HEIGHT
-        # VIEW_HEIGHT / VIEW_SHIFT were tuned with the old fixed pen
-        # (VIEW_TIP_OFFSET). Move the target by the difference so the flange,
-        # and so the camera, ends up in the same place with any pen.
-        return tip + self.rot @ (self.tip_offset - VIEW_TIP_OFFSET)
 
     def _start_move(self):
         if self.link.me == "A" and not self.did_capture and len(self.link.moves) >= 2:
