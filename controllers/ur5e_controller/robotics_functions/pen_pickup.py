@@ -24,12 +24,15 @@ pads, GRASP_OFFSET in the flange frame):
     close and wait, lift out of the holder, go to HOME,
     measure the pen tip in the flange frame (Supervisor) -> tip_offset
 
-Put-back steps (pen-tip targets, with the measured tip_offset):
-    go to HOME, above the holder, lower slowly until the tip is PUT_GAP
-    above where it was picked up, open the gripper and wait (the pen drops
-    onto the holder floor), lift, go to HOME.
-Winner (before the put-back): from HOME straight up to RAISE, hold
-RAISE_TICKS, back to HOME.
+Put-back steps (pen-tip targets, with the tip_offset measured again at
+HOME, because the pen may slide a little in the hand while it points up):
+    go to HOME, measure, above the holder, lower slowly until the tip is
+    PUT_GAP above where it was picked up, open the gripper and wait (the pen
+    drops onto the holder floor), lift, go to HOME.
+Winner (before the put-back): from HOME, raise the arm straight up with the
+gripper and pen pointing at the sky (UPRIGHT joint angles, keeping the base
+and last wrist joint), hold RAISE_TICKS, back to the same HOME joint angles.
+Both moves are in joint space: the upright pose is a singular pose for IK.
 """
 
 import numpy as np
@@ -47,7 +50,10 @@ SLOW = 0.25               # around the holder
 HOME = np.array([0.30, 0.0, 0.30])   # grasp-point home, base frame
 PUT_GAP = 0.003           # release the pen with its tip this far above the pick-up height
 OPEN_TICKS = 62           # wait after opening the gripper (1 s): the pen settles
-RAISE = np.array([0.30, 0.0, 0.50])  # winner raises the pen tip to here, base frame
+# Winner's raised arm: shoulder lift, elbow, wrist 1, wrist 2 (rad). The arm
+# points straight up and the flange z axis straight down, so the tool axis
+# (-z), the gripper and the pen point up; pen tip ~1.28 m above the table.
+UPRIGHT = (-np.pi / 2, 0.0, -np.pi, -np.pi / 2)
 RAISE_TICKS = 94          # hold the raised arm (1.5 s)
 
 
@@ -65,6 +71,7 @@ class PenPickup(PenTest):
         self.closed = False
         self.finished = False
         self.phase = "pickup"
+        self.q_before_raise = None  # joint angles the winner raises its arm from
         self.holder_tip = None      # pen tip in the holder (base frame), set by pickup_steps()
         self.ref = None             # pen pose in the hand right after the grasp
         super().__init__()
@@ -100,6 +107,7 @@ class PenPickup(PenTest):
         release = self.holder_tip + np.array([0.0, 0.0, PUT_GAP])
         above = release + np.array([0.0, 0.0, APPROACH])
         return [("move", HOME, SPEED),
+                ("measure",),
                 ("move", above, SPEED),
                 ("move", release, SLOW),
                 ("grip", False, OPEN_TICKS),
@@ -108,11 +116,12 @@ class PenPickup(PenTest):
                 ("move", HOME, SPEED)]
 
     def raise_steps(self):
-        """The winner lifts its arm straight up above HOME and holds it."""
+        """The winner raises its arm straight up, gripper pointing at the sky,
+        holds it, and comes back to the same joint angles."""
         return [("move", HOME, SPEED),
-                ("move", RAISE, SPEED),
+                ("raise_up", SPEED),
                 ("hold", RAISE_TICKS),
-                ("move", HOME, SPEED)]
+                ("raise_down", SPEED)]
 
     def start(self, steps, phase):
         """Run another list of steps (after the pickup finished)."""
@@ -144,6 +153,14 @@ class PenPickup(PenTest):
         kind = step[0]
         if kind == "move":
             return self._move(tt, current_q, step[1], step[2])
+        if kind == "raise_up":
+            if self.goal_q is None:
+                self.q_before_raise = np.array(current_q, dtype=float)
+                print(f"[{self.tag}] raising the arm")
+            q = self.q_before_raise
+            return self._move_joints(tt, current_q, [q[0], *UPRIGHT, q[5]], step[1])
+        if kind == "raise_down":
+            return self._move_joints(tt, current_q, self.q_before_raise, step[1])
         if kind in ("grip", "hold"):
             if self.wait == 0:
                 if kind == "grip":
@@ -172,16 +189,24 @@ class PenPickup(PenTest):
         return hold
 
     def _move(self, tt, current_q, target, speed):
+        """Move the pen tip (or grasp point) to `target`, base frame."""
+        if self.goal_q is None:
+            flange = target - self.rot @ self.tip_offset
+            goal = np.array(
+                self.ik.getInverseKinematics([*flange, *self.rotvec], current_q), dtype=float)
+            err_mm = 1000 * np.linalg.norm(self.ik.getTransformMatrix(goal)[:3, 3] - flange)
+            if err_mm > 1.0:
+                print(f"[{self.tag}] WARNING: IK off by {err_mm:.1f} mm at step {self.step_i}")
+            return self._move_joints(tt, current_q, goal, speed)
+        return self._move_joints(tt, current_q, self.goal_q, speed)
+
+    def _move_joints(self, tt, current_q, goal_q, speed):
+        """Move to the joint angles `goal_q`; next step when there and settled."""
         if self.goal_q is None:
             self.joint_limit = speed
             self.segment_start_tt = tt
             self.start_q = np.array(current_q, dtype=float)
-            flange = target - self.rot @ self.tip_offset
-            self.goal_q = np.array(
-                self.ik.getInverseKinematics([*flange, *self.rotvec], current_q), dtype=float)
-            err_mm = 1000 * np.linalg.norm(self.ik.getTransformMatrix(self.goal_q)[:3, 3] - flange)
-            if err_mm > 1.0:
-                print(f"[{self.tag}] WARNING: IK off by {err_mm:.1f} mm at step {self.step_i}")
+            self.goal_q = np.array(goal_q, dtype=float)
         cmd = self.traj_gen.generateTrajectory(
             positions=[np.append(self.start_q, self.closed), np.append(self.goal_q, self.closed)],
             tt=tt)
