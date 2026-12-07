@@ -105,41 +105,50 @@ def board():
     return {"center": _board["center"].copy(), "size": _board["size"], "yaw": _board["yaw"]}
 
 
-def board_yaw_base(name):
+def _pick(board):
+    """The given board dict (e.g. a camera estimate, same keys as board()),
+    or the module's board (set from the Supervisor) if None."""
+    return _board if board is None else board
+
+
+def board_yaw_base(name, board=None):
     """Angle (rad) of the board's x edge in robot `name`'s base frame, in
     (-pi, pi]. The board's edges run along this angle + k * 90 deg."""
     _, rot = base_pose(name)
-    a = _board["yaw"] - np.arctan2(rot[1, 0], rot[0, 0])
+    a = _pick(board)["yaw"] - np.arctan2(rot[1, 0], rot[0, 0])
     return float(np.arctan2(np.sin(a), np.cos(a)))
 
 
-def cell_size():
-    return _board["size"] / 3.0
+def cell_size(board=None):
+    return _pick(board)["size"] / 3.0
 
 
-def _board_to_world(dx, dy):
+def _board_to_world(dx, dy, board=None):
     """Offset (dx, dy) in the board's own xy frame -> world point on the board surface."""
-    c, s = np.cos(_board["yaw"]), np.sin(_board["yaw"])
-    return _board["center"] + np.array([c * dx - s * dy, s * dx + c * dy, 0.0])
+    b = _pick(board)
+    c, s = np.cos(b["yaw"]), np.sin(b["yaw"])
+    return np.array(b["center"], dtype=float) + np.array([c * dx - s * dy, s * dx + c * dy, 0.0])
 
 
-def cell_center_world(r, c):
-    """World position of the centre of cell (r, c), on the board surface."""
+def cell_center_world(r, c, board=None):
+    """World position of the centre of cell (r, c), on the board surface.
+    board: optional board dict (e.g. the camera's estimate); default: the
+    module's board."""
     if not (0 <= r <= 2 and 0 <= c <= 2):
         raise ValueError(f"cell ({r}, {c}) is outside the 3x3 board")
-    cell = cell_size()
+    cell = cell_size(board)
     # col grows toward +x, row grows toward -y (row 0 is on B's side).
-    return _board_to_world((c - 1) * cell, (1 - r) * cell)
+    return _board_to_world((c - 1) * cell, (1 - r) * cell, board)
 
 
-def cell_center_base(r, c, name):
+def cell_center_base(r, c, name, board=None):
     """Cell centre in the given robot's base frame (what IK needs)."""
-    return world_to_base(cell_center_world(r, c), name)
+    return world_to_base(cell_center_world(r, c, board), name)
 
 
-def board_corners_world():
+def board_corners_world(board=None):
     """The 4 outer corners in world frame, in cell order: (0,0) corner,
     (0,2) corner, (2,2) corner, (2,0) corner. Useful for perception checks."""
-    h = _board["size"] / 2.0
-    return [_board_to_world(-h, h), _board_to_world(h, h),
-            _board_to_world(h, -h), _board_to_world(-h, -h)]
+    h = _pick(board)["size"] / 2.0
+    return [_board_to_world(-h, h, board), _board_to_world(h, h, board),
+            _board_to_world(h, -h, board), _board_to_world(-h, -h, board)]

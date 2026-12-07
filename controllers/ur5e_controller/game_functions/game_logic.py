@@ -1,5 +1,6 @@
 """Small tic-tac-toe board helpers used by the turn-taking demo."""
 
+import functools
 import random
 
 
@@ -28,7 +29,18 @@ def free_cells(board):
 
 
 def minimax(board, turn, me):
-    """Score this board for `me`, if `turn` moves next and both sides play perfectly."""
+    """Score this board for `me`, if `turn` moves next and both sides play perfectly.
+
+    Results are cached by position: tic-tac-toe has only a few thousand
+    positions, so the first move takes milliseconds instead of ~3.6 s (which
+    froze the whole simulation, since Webots waits for every controller).
+    """
+    return _minimax_cached(tuple(tuple(row) for row in board), turn, me)
+
+
+@functools.lru_cache(maxsize=None)
+def _minimax_cached(cells, turn, me):
+    board = [list(row) for row in cells]
     # 1. Stop: the game is over, so score it.
     result = winner(board)
     if result == me:
@@ -43,20 +55,41 @@ def minimax(board, turn, me):
     scores = []
     for r, c in free_cells(board):
         board[r][c] = turn                          # pretend to play here
-        scores.append(minimax(board, other, me))    # opponent moves next
+        scores.append(_minimax_cached(tuple(tuple(row) for row in board), other, me))  # opponent moves next
         board[r][c] = None                          # undo
 
     # 3. I take the best score; the opponent takes the worst one for me.
     return max(scores) if turn == me else min(scores)
 
 
-def choose_move(board, me, mistake_rate=0.0):
+def blunder_move(board, me):
+    """A move that loses against perfect play, if there is one; otherwise a
+    random free cell. None if the board is full."""
+    cells = free_cells(board)
+    if not cells:
+        return None
+    other = "O" if me == "X" else "X"
+    losing = []
+    for r, c in cells:
+        board[r][c] = me
+        if minimax(board, other, me) < 0:
+            losing.append((r, c))
+        board[r][c] = None
+    return random.choice(losing or cells)
+
+
+def choose_move(board, me, mistake_rate=0.0, mistake="random"):
     """Return the (r, c) with the best minimax score for `me`.
 
-    mistake_rate: chance (0..1) of playing a random free cell instead,
-    so a game between two robots does not always end in a draw.
+    mistake_rate: chance (0..1) of making a mistake instead, so a game
+    between two robots does not always end in a draw.
+    mistake: "random" plays a random free cell (often harmless, so many
+    games still end in a draw); "blunder" plays a move that lets the
+    opponent force a win (blunder_move), so almost every game has a winner.
     """
     if random.random() < mistake_rate:
+        if mistake == "blunder":
+            return blunder_move(board, me)
         cells = free_cells(board)
         return random.choice(cells) if cells else None
 

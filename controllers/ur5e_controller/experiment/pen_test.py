@@ -31,6 +31,10 @@ BIRD_EYE_Q = [-0.1, -1.6, 1.6, -1.7, -1.6, 0.0]
 DEFAULT_TIP_OFFSET = np.array([0.0, 0.0, -0.18])
 DEFAULT_BOARD_CENTER = np.array([0.55, 0.10, 0.001])  # A's base frame (Supervisor, DEVLOG Step 5)
 
+# Joint speed limit for drawing and travel (rad/s). 0.5 until 2026-12-07; 1.0
+# brings a whole game to ~78 s of sim time. The held pen stayed put in the
+# grasp test at 1.5 rad/s.
+JOINT_SPEED = 1.0
 PEN_GAP = 0.003     # tip height above the board when drawing; must be < Pen maxDistance (0.01)
 LIFT = 0.04         # pen-up height above the drawing height
 LINE_LEN = 0.10     # length of the test line
@@ -49,7 +53,7 @@ class PenTest:
         # InverseKinematics / TrajectoryGeneration read and write these attributes on us.
         self.ik = InverseKinematics(self)
         self.traj_gen = TrajectoryGeneration(self)
-        self.joint_limit = 0.5      # rad/s
+        self.joint_limit = JOINT_SPEED
         self.box_held = True        # gripper flag: keep the fingers closed around the pen
         self.segment_start_tt = 0
         self.start_q = None

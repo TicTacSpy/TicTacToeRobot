@@ -14,6 +14,7 @@ sys.path[:0] = [str(ROOT / "controllers" / "ur5e_controller"), str(ROOT)]
 import frames  # noqa: E402
 from controllers.ur5e_controller.experiment import light_test  # noqa: E402
 from controllers.ur5e_controller.experiment.pen_test import PenTest  # noqa: E402
+from controllers.ur5e_controller.robotics_functions import view_pose  # noqa: E402
 from controllers.ur5e_controller.robotics_functions.pen_pickup import (  # noqa: E402
     GRASP_OFFSET, PenPickup, PickupFirst,
 )
@@ -142,7 +143,7 @@ class ViewTipTest(unittest.TestCase):
         PenTest.__init__(test)
         test.board_center = np.array([0.55, 0.10, 0.001])
         flanges = []
-        for offset in (light_test.VIEW_TIP_OFFSET, HELD_TIP):
+        for offset in (view_pose.VIEW_TIP_OFFSET, HELD_TIP):
             test.tip_offset = np.array(offset)
             flanges.append(test._view_tip() - test.rot @ test.tip_offset)
         np.testing.assert_allclose(flanges[0], flanges[1], atol=1e-12)
