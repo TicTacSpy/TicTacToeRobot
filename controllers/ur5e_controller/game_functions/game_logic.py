@@ -1,5 +1,6 @@
 """Small tic-tac-toe board helpers used by the turn-taking demo."""
 
+import functools
 import random
 
 
@@ -28,7 +29,18 @@ def free_cells(board):
 
 
 def minimax(board, turn, me):
-    """Score this board for `me`, if `turn` moves next and both sides play perfectly."""
+    """Score this board for `me`, if `turn` moves next and both sides play perfectly.
+
+    Results are cached by position: tic-tac-toe has only a few thousand
+    positions, so the first move takes milliseconds instead of ~3.6 s (which
+    froze the whole simulation, since Webots waits for every controller).
+    """
+    return _minimax_cached(tuple(tuple(row) for row in board), turn, me)
+
+
+@functools.lru_cache(maxsize=None)
+def _minimax_cached(cells, turn, me):
+    board = [list(row) for row in cells]
     # 1. Stop: the game is over, so score it.
     result = winner(board)
     if result == me:
@@ -43,7 +55,7 @@ def minimax(board, turn, me):
     scores = []
     for r, c in free_cells(board):
         board[r][c] = turn                          # pretend to play here
-        scores.append(minimax(board, other, me))    # opponent moves next
+        scores.append(_minimax_cached(tuple(tuple(row) for row in board), other, me))  # opponent moves next
         board[r][c] = None                          # undo
 
     # 3. I take the best score; the opponent takes the worst one for me.
