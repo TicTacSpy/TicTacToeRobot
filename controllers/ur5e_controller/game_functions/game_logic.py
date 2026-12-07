@@ -62,13 +62,34 @@ def _minimax_cached(cells, turn, me):
     return max(scores) if turn == me else min(scores)
 
 
-def choose_move(board, me, mistake_rate=0.0):
+def blunder_move(board, me):
+    """A move that loses against perfect play, if there is one; otherwise a
+    random free cell. None if the board is full."""
+    cells = free_cells(board)
+    if not cells:
+        return None
+    other = "O" if me == "X" else "X"
+    losing = []
+    for r, c in cells:
+        board[r][c] = me
+        if minimax(board, other, me) < 0:
+            losing.append((r, c))
+        board[r][c] = None
+    return random.choice(losing or cells)
+
+
+def choose_move(board, me, mistake_rate=0.0, mistake="random"):
     """Return the (r, c) with the best minimax score for `me`.
 
-    mistake_rate: chance (0..1) of playing a random free cell instead,
-    so a game between two robots does not always end in a draw.
+    mistake_rate: chance (0..1) of making a mistake instead, so a game
+    between two robots does not always end in a draw.
+    mistake: "random" plays a random free cell (often harmless, so many
+    games still end in a draw); "blunder" plays a move that lets the
+    opponent force a win (blunder_move), so almost every game has a winner.
     """
     if random.random() < mistake_rate:
+        if mistake == "blunder":
+            return blunder_move(board, me)
         cells = free_cells(board)
         return random.choice(cells) if cells else None
 

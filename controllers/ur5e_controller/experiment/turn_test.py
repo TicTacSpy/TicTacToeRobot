@@ -58,10 +58,12 @@ class TurnTest(PenTest):
     # True: pick each cell with minimax. False: follow the scripted self.cells
     # (light_test / view_test need a fixed game, so they turn this off).
     USE_MINIMAX = True
-    # Chance that each robot plays a random cell instead of the minimax move.
-    # A moves first, so it slips more often: in 4000 simulated games
-    # A wins 26 %, B 35 %, draw 39 % (with 10 % each, 68 % were draws).
-    MISTAKE_RATE = {"A": 0.4, "B": 0.2}
+    # Chance that each robot blunders (plays a move that lets the opponent
+    # force a win) instead of the minimax move. A moves first, so it blunders
+    # more often. In 4000 simulated games: A wins 45 %, B 49 %, draw 6 %.
+    # (Random mistakes leave many draws: 10 % / 10 % random gave 68 % draws.)
+    MISTAKE_RATE = {"A": 0.75, "B": 0.55}
+    MISTAKE_KIND = "blunder"
     # True: look at the board with the wrist camera before every move.
     USE_CAMERA = True
 
@@ -196,7 +198,8 @@ class TurnTest(PenTest):
     def _choose_and_draw(self, board):
         if self.USE_MINIMAX:
             self.cell = choose_move(board, MARKS[self.link.me],
-                                    mistake_rate=self.MISTAKE_RATE[self.link.me])
+                                    mistake_rate=self.MISTAKE_RATE[self.link.me],
+                                    mistake=self.MISTAKE_KIND)
             if self.cell is None:
                 print("[turn_test] board is full, nothing to play")
                 return

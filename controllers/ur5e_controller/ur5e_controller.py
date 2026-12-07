@@ -236,9 +236,10 @@ elif MODE == "turn_test":
     if len(sys.argv) > 2 and sys.argv[2] == "x_wins":
         turn_test.TEST_CELLS = {"A": [(2, 0), (2, 1), (2, 2)], "B": [(0, 0), (0, 1)]}
         TurnTest.USE_MINIMAX = False
-    # For a demo video: ["turn_test", "a_wins"] A plays perfectly, B randomly
-    # (A wins every game, ~5 moves); ["turn_test", "b_wins"] the reverse (B
-    # wins ~82 %, draw 18 %, since A moves first). Simulated over 4000 games.
+    # Force a winner: ["turn_test", "a_wins"] A plays perfectly and B always
+    # blunders (A wins every game); ["turn_test", "b_wins"] the reverse (B
+    # wins 98 %, draw 2 %). Simulated over 4000 games. Without an option both
+    # robots blunder sometimes (TurnTest.MISTAKE_RATE): either can win.
     elif len(sys.argv) > 2 and sys.argv[2] == "a_wins":
         TurnTest.MISTAKE_RATE = {"A": 0.0, "B": 1.0}
     elif len(sys.argv) > 2 and sys.argv[2] == "b_wins":
