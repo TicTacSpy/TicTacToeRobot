@@ -26,8 +26,8 @@ pads, GRASP_OFFSET in the flange frame):
 
 Put-back steps (pen-tip targets, with the tip_offset measured again at
 HOME, because the pen may slide a little in the hand while it points up):
-    go to HOME, measure, above the holder, lower slowly until the tip is
-    PUT_GAP above where it was picked up, open the gripper and wait (the pen
+    go to HOME, measure, above the holder centre, lower slowly to the same
+    height used at pickup plus PUT_GAP, open the gripper and wait (the pen
     drops onto the holder floor), lift, go to HOME.
 Winner (before the put-back): from HOME, raise the arm straight up with the
 gripper and pen pointing at the sky (UPRIGHT joint angles, keeping the base
@@ -65,6 +65,9 @@ class PenPickup(PenTest):
         self.pen = supervisor.getFromDef(f"PEN_{me}")
         if self.pen is None:
             raise LookupError(f"no node with DEF PEN_{me} in the world")
+        self.holder = supervisor.getFromDef(f"PEN_HOLDER_{me}")
+        if self.holder is None:
+            raise LookupError(f"no node with DEF PEN_HOLDER_{me} in the world")
         self.steps = None
         self.step_i = 0
         self.wait = 0
@@ -103,8 +106,10 @@ class PenPickup(PenTest):
                 ("measure",)]
 
     def put_back_steps(self):
-        """Pen-tip targets: put the pen back where it was picked up."""
-        release = self.holder_tip + np.array([0.0, 0.0, PUT_GAP])
+        """Return the pen over the holder centre at its pickup height + gap."""
+        release = frames.world_to_base(
+            self.holder.getPosition(), self.robot_name)
+        release[2] = self.holder_tip[2] + PUT_GAP
         above = release + np.array([0.0, 0.0, APPROACH])
         return [("move", HOME, SPEED),
                 ("measure",),

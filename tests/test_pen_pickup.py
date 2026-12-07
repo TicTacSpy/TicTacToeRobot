@@ -22,6 +22,7 @@ from controllers.ur5e_controller.robotics_functions import view_pose  # noqa: E4
 from controllers.ur5e_controller.robotics_functions.pen_pickup import (  # noqa: E402
     CLOSE_TICKS,
     GRASP_OFFSET,
+    PUT_GAP,
     PenPickup,
     PickupFirst,
 )
@@ -31,16 +32,17 @@ START_A = [-0.2498, -1.4832, 1.9782, -2.0657, -1.5708, 1.3210]
 
 
 class FakePen:
-    def __init__(self):
+    def __init__(self, position=(0.3, 2.6, 0.708)):
         self.pickup = None
         self.held = False
+        self.position = position
 
     def getPosition(self):
         p = self.pickup
         if p.closed and p.steps and p.steps[p.step_i - 1][0] == "grip":
             self.held = True
         if not self.held:
-            return [0.3, 2.6, 0.708]
+            return self.position
         T = p.ik.getTransformMatrix(p.measured_q)
         return list(frames.base_to_world(T[:3, 3] + T[:3, :3] @ HELD_TIP, p.robot_name))
 
@@ -49,11 +51,17 @@ class FakePen:
 
 
 class FakeSupervisor:
-    def __init__(self, pen):
+    def __init__(self, pen, holder_position=(0.3, 2.6, 0.7), pen_name="PEN_A"):
         self.pen = pen
+        self.holder_position = holder_position
+        self.pen_name = pen_name
 
     def getFromDef(self, name):
-        return self.pen if name == "PEN_A" else None
+        if name == self.pen_name:
+            return self.pen
+        if name in ("PEN_HOLDER_A", "PEN_HOLDER_B"):
+            return SimpleNamespace(getPosition=lambda: self.holder_position)
+        return None
 
 
 def run(controller, ticks=4000):
@@ -103,6 +111,22 @@ class PenPickupTest(unittest.TestCase):
             frames.base_to_world(pickup.holder_tip, "UR5e_B"),
             [-0.3, 3.05, 0.7095],
         )
+
+    def test_put_back_targets_holder_center_after_off_center_pickup(self):
+        holder_position = [-0.3, 3.05, 0.7]
+        pen = FakePen(position=(-0.294, 3.05, 0.7095))
+        pickup = PenPickup(
+            "UR5e_B",
+            FakeSupervisor(pen, holder_position=holder_position, pen_name="PEN_B"),
+        )
+        pen.pickup = pickup
+
+        pickup.pickup_steps()
+        release = pickup.put_back_steps()[3][1]
+
+        expected = frames.world_to_base(holder_position, "UR5e_B")
+        expected[2] = pickup.holder_tip[2] + PUT_GAP
+        np.testing.assert_allclose(release, expected)
 
 
 class PickupFirstTest(unittest.TestCase):
