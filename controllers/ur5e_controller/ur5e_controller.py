@@ -17,6 +17,7 @@ from your_code_here import RobotPlacerWithVision
 #   controllerArgs ["turn_test"] -> W5 turn-taking test (turn_test.py), set on both arms
 #   controllerArgs ["light_test"] -> W6 lighting run using test_world_parameters.json
 #   controllerArgs ["view_test"]  -> view-pose test for A and B (view_test.py), set on both arms
+#   controllerArgs ["grasp_test"] -> W8 test: A picks the physical pen out of its holder (grasp_test.py)
 #   (no args)                    -> HW4 pick-and-place (your_code_here.py)
 MODE = sys.argv[1] if len(sys.argv) > 1 else "hw4"
 
@@ -238,6 +239,9 @@ elif MODE == "view_test":
     from turns import TurnLink
     from view_test import ViewTest
     rpwv = ViewTest(ROBOT_NAME, TurnLink(robot, ROBOT_NAME[-1], timestep))
+elif MODE == "grasp_test":
+    from controllers.ur5e_controller.experiment.grasp_test import GraspTest
+    rpwv = GraspTest(ROBOT_NAME, robot)
 else:
     rpwv = RobotPlacerWithVision()
 print(f"[controller] mode = {MODE}")
