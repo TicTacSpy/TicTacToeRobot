@@ -26,7 +26,12 @@ VIEW_HEIGHT = 0.25       # pen-tip height above the board at the view pose (came
 # orientation, about base -y) slides the board left in the image:
 # 554 px * 0.08 m / 0.43 m ≈ 104 px, so the whole board is clear of the fingers.
 VIEW_SHIFT = 0.08
-OUT_DIR = Path(__file__).resolve().parents[2] / "output" / "light_test"
+# Tip offset (flange frame) of the pen fixed in the toolSlot when the view
+# pose and the pixel numbers below were measured. Since W8 the arms hold a
+# picked-up pen with a different offset; _view_tip() compensates.
+VIEW_TIP_OFFSET = np.array([0.014, 0.0006, -0.1775])
+# repo/output/light_test (this file is repo/controllers/ur5e_controller/experiment/light_test.py)
+OUT_DIR = Path(__file__).resolve().parents[3] / "output" / "light_test"
 
 LIGHT_TEST_CELLS = {
     "A": [(0, 0), (0, 1), (0, 2)],
@@ -89,7 +94,10 @@ class LightTest(TurnTest):
         image_right = -self.rot[:, 0]          # base-frame direction of image +x
         tip = self.board_center + VIEW_SHIFT * image_right
         tip[2] = self.board_center[2] + VIEW_HEIGHT
-        return tip
+        # VIEW_HEIGHT / VIEW_SHIFT were tuned with the old fixed pen
+        # (VIEW_TIP_OFFSET). Move the target by the difference so the flange,
+        # and so the camera, ends up in the same place with any pen.
+        return tip + self.rot @ (self.tip_offset - VIEW_TIP_OFFSET)
 
     def _start_move(self):
         if self.link.me == "A" and not self.did_capture and len(self.link.moves) >= 2:

@@ -11,6 +11,8 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/devices/robotiq/protos/Robotiq2f85Gripper.proto"
 EXTERNPROTO "../protos/UR5e.proto"
 EXTERNPROTO "../protos/TicTacToeBoard.proto"
+EXTERNPROTO "../protos/PenHolder.proto"
+EXTERNPROTO "../protos/PhysicalPen.proto"
 
 WorldInfo {
   info [
@@ -18,6 +20,16 @@ WorldInfo {
   ]
   title "Panda demo"
   basicTimeStep 16
+  # W8 grasp test: friction between the gripper finger pads and the pen.
+  contactProperties [
+    ContactProperties {
+      material1 "ROBOTIQ gripper pad"
+      material2 "pen"
+      coulombFriction [
+        1.5
+      ]
+    }
+  ]
 }
 DEF VIEWPOINT Viewpoint {
   orientation -0.21130660095494788 -0.12071856505801065 0.9699363630894561 4.421015331468959
@@ -104,65 +116,8 @@ UR5e {
         }
       ]
     }
-    # Pen must stay LAST in toolSlot: the "hidden ..._N" lines above are
-    # indexed by Solid order, so inserting a Solid earlier crashes Webots.
-    # A Pen writes along its own -z axis. Rotation = Rz(20 deg) * Rx(90 deg):
-    # Rx(90) points -z along the tool axis (toolSlot +y), then the pen is
-    # tilted 20 deg toward the camera side (toolSlot -x) about the finger
-    # grasp point (0, 0.14, 0), so the tip shows in the wrist camera.
-    # Tip = grasp + 0.04 * (-sin20, cos20, 0).
-    Pose {
-      translation -0.01368 0.17759 0
-      rotation 0.970288 0.171088 0.171088 1.600955
-      children [
-        Pen {
-          children [
-            # Cone tip: apex at the Pen origin (where ink comes out),
-            # flipped so it points along -z (the writing direction).
-            Pose {
-              translation 0 0 0.0075
-              rotation 1 0 0 3.141593
-              children [
-                Shape {
-                  appearance PBRAppearance {
-                    baseColor 0.8 0 0
-                    roughness 0.5
-                    metalness 0
-                  }
-                  geometry Cone {
-                    bottomRadius 0.005
-                    height 0.015
-                  }
-                }
-              ]
-            }
-            # Pen body, starting where the cone ends.
-            Pose {
-              translation 0 0 0.055
-              children [
-                Shape {
-                  appearance PBRAppearance {
-                    baseColor 0.8 0 0
-                    roughness 0.5
-                    metalness 0
-                  }
-                  geometry Cylinder {
-                    height 0.08
-                    radius 0.005
-                  }
-                }
-              ]
-            }
-          ]
-          name "pen"
-          inkColor 1 0 0
-          inkDensity 1
-          leadSize 0.005
-          maxDistance 0.01
-          write FALSE
-        }
-      ]
-    }
+    # No pen here: each arm picks up its PhysicalPen (DEF PEN_A / PEN_B) from
+    # its PenHolder at startup (W8, pen_pickup.py).
     # Turn-taking radio (SPEC W5, message format in SPEC 4.4). Emitter and
     # Receiver are Solids too, so they also go after everything else.
     Emitter {
@@ -258,65 +213,8 @@ UR5e {
         }
       ]
     }
-    # Pen must stay LAST in toolSlot: the "hidden ..._N" lines above are
-    # indexed by Solid order, so inserting a Solid earlier crashes Webots.
-    # A Pen writes along its own -z axis. Rotation = Rz(20 deg) * Rx(90 deg):
-    # Rx(90) points -z along the tool axis (toolSlot +y), then the pen is
-    # tilted 20 deg toward the camera side (toolSlot -x) about the finger
-    # grasp point (0, 0.14, 0), so the tip shows in the wrist camera.
-    # Tip = grasp + 0.04 * (-sin20, cos20, 0).
-    Pose {
-      translation -0.01368 0.17759 0
-      rotation 0.970288 0.171088 0.171088 1.600955
-      children [
-        Pen {
-          children [
-            # Cone tip: apex at the Pen origin (where ink comes out),
-            # flipped so it points along -z (the writing direction).
-            Pose {
-              translation 0 0 0.0075
-              rotation 1 0 0 3.141593
-              children [
-                Shape {
-                  appearance PBRAppearance {
-                    baseColor 0 0 0.8
-                    roughness 0.5
-                    metalness 0
-                  }
-                  geometry Cone {
-                    bottomRadius 0.005
-                    height 0.015
-                  }
-                }
-              ]
-            }
-            # Pen body, starting where the cone ends.
-            Pose {
-              translation 0 0 0.055
-              children [
-                Shape {
-                  appearance PBRAppearance {
-                    baseColor 0 0 0.8
-                    roughness 0.5
-                    metalness 0
-                  }
-                  geometry Cylinder {
-                    height 0.08
-                    radius 0.005
-                  }
-                }
-              ]
-            }
-          ]
-          name "pen"
-          inkColor 0 0 1
-          inkDensity 1
-          leadSize 0.005
-          maxDistance 0.01
-          write FALSE
-        }
-      ]
-    }
+    # No pen here: each arm picks up its PhysicalPen (DEF PEN_A / PEN_B) from
+    # its PenHolder at startup (W8, pen_pickup.py).
     # Turn-taking radio (SPEC W5, message format in SPEC 4.4). Emitter and
     # Receiver are Solids too, so they also go after everything else.
     Emitter {
@@ -390,6 +288,31 @@ Table {
 DEF BOARD TicTacToeBoard {
   translation -0.1 2.75 0.701
   size 0.24
+}
+# W8 pen pickup: one PenHolder (protos/PenHolder.proto) with a PhysicalPen
+# (protos/PhysicalPen.proto) per arm, mirrored about the board's middle line:
+# each at its robot's base frame (0.40, -0.30) for A and (0.40, +0.30) for B,
+# 30 cm to the +x side of the board. The pen stands on the holder floor
+# (10 mm up); it starts 1 mm above it and settles.
+DEF PEN_HOLDER_A PenHolder {
+  translation 0.3 2.6 0.7
+  name "pen_holder_A"
+}
+DEF PEN_A PhysicalPen {
+  translation 0.3 2.6 0.7095
+  name "pen_A"
+  color 0.8 0 0
+  inkColor 1 0 0
+}
+DEF PEN_HOLDER_B PenHolder {
+  translation 0.3 2.9 0.7
+  name "pen_holder_B"
+}
+DEF PEN_B PhysicalPen {
+  translation 0.3 2.9 0.7095
+  name "pen_B"
+  color 0 0 0.8
+  inkColor 0 0 1
 }
 Pose {
   translation 0.1 2.75 -0.27

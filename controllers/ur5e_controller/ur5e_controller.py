@@ -17,6 +17,7 @@ from your_code_here import RobotPlacerWithVision
 #   controllerArgs ["turn_test"] -> W5 turn-taking test (turn_test.py), set on both arms
 #   controllerArgs ["light_test"] -> W6 lighting run using test_world_parameters.json
 #   controllerArgs ["view_test"]  -> view-pose test for A and B (view_test.py), set on both arms
+#   controllerArgs ["grasp_test"] -> W8 test: A, then B, picks its pen out of its holder and draws (grasp_test.py)
 #   (no args)                    -> HW4 pick-and-place (your_code_here.py)
 MODE = sys.argv[1] if len(sys.argv) > 1 else "hw4"
 
@@ -144,20 +145,22 @@ def _camera_step_preview():
     return bgr
 
 # -----------------------------------------------------------------------------
-# Pen (in toolSlot, see the world file). The behaviour object sets pen_down.
+# Pen. There is no pen in the toolSlot any more: each arm picks up its own
+# PhysicalPen (DEF PEN_A / PEN_B, ink always on) from its PenHolder first
+# (robotics_functions/pen_pickup.py). A Pen device here is only used if a
+# world still has one in the toolSlot.
 # -----------------------------------------------------------------------------
 pen = _safe_get_device("pen")
 if pen:
     pen.write(False)
-    print("[pen] Pen device found.")
+    print("[pen] Pen device found in the toolSlot.")
 
-# Supervisor ground truth, used to check where the pen tip really is.
+# Supervisor ground truth, used to check where the pen tip really is: the
+# PhysicalPen's origin is its tip.
 self_node = robot.getSelf()
-# getFromDevice() takes the device's integer tag, not the Device object
-# (see Webots lib/controller/python/controller/supervisor.py).
-pen_node = robot.getFromDevice(pen._tag) if pen else None
-if pen and pen_node is None:
-    print("[pen] WARNING: could not get the Pen node from the Supervisor.")
+pen_node = robot.getFromDef(f"PEN_{ROBOT_NAME[-1]}")
+if pen_node is None:
+    print(f"[pen] WARNING: no node with DEF PEN_{ROBOT_NAME[-1]} in the world.")
 board_node = robot.getFromDef("BOARD")
 
 from controllers.ur5e_controller.experiment.lighting import Lighting
@@ -225,7 +228,15 @@ if MODE == "pen_test":
     rpwv = PenTest()
 elif MODE == "turn_test":
     from turns import TurnLink
+    from controllers.ur5e_controller.experiment import turn_test
     from controllers.ur5e_controller.experiment.turn_test import TurnTest
+    # controllerArgs ["turn_test", "x_wins"]: a short scripted game that A (X)
+    # wins with the bottom row, to see the end-of-game behaviour. Minimax is
+    # turned off so the scripted cells are used.
+    if len(sys.argv) > 2 and sys.argv[2] == "x_wins":
+        turn_test.TEST_CELLS = {"A": [(2, 0), (2, 1), (2, 2)], "B": [(0, 0), (0, 1)]}
+        TurnTest.USE_MINIMAX = False
+        print("[turn_test] scripted game: X wins with row 2")
     link = TurnLink(robot, ROBOT_NAME[-1], timestep)   # "UR5e_A" -> "A"
     rpwv = TurnTest(ROBOT_NAME, link)
 elif MODE == "light_test":
@@ -238,8 +249,20 @@ elif MODE == "view_test":
     from turns import TurnLink
     from view_test import ViewTest
     rpwv = ViewTest(ROBOT_NAME, TurnLink(robot, ROBOT_NAME[-1], timestep))
+elif MODE == "grasp_test":
+    from turns import TurnLink
+    from controllers.ur5e_controller.experiment.grasp_test import GraspTest
+    rpwv = GraspTest(ROBOT_NAME, robot, TurnLink(robot, ROBOT_NAME[-1], timestep))
 else:
     rpwv = RobotPlacerWithVision()
+
+# Drawing modes first pick up the pen, then run unchanged with the tip
+# offset measured in the hand (grasp_test does its own pickup).
+if MODE in ("pen_test", "turn_test", "light_test", "view_test"):
+    from controllers.ur5e_controller.robotics_functions.pen_pickup import (
+        PenPickup, PickupFirst,
+    )
+    rpwv = PickupFirst(PenPickup(ROBOT_NAME, robot), rpwv)
 print(f"[controller] mode = {MODE}")
 
 current_q  = [-0.343, -1.2, 1.5, -2.0, -1.57, 1.03]
@@ -256,15 +279,10 @@ if robot.step(timestep) != -1:
         print(f"[board] center (base frame) = {np.round(board_center, 4)} | "
               f"size = {b['size']:.3f} m | cell = {frames.cell_size():.3f} m")
 
-    # Pen tip calibration: real tip (Supervisor) expressed in the FK flange
-    # frame, offset = R06^T (tip - p06). Works for any pen mounting/tilt.
-    if hasattr(rpwv, "calibrate") and pen_node is not None and board_center is not None:
-        T06 = rpwv.ik.getTransformMatrix(current_q)
-        tip = world_to_base(pen_node.getPosition())
-        tip_offset = T06[:3, :3].T @ (tip - T06[:3, 3])
-        rpwv.calibrate(tip_offset, board_center)
-        print(f"[pen] calibrated tip offset (flange frame) = {np.round(tip_offset, 4)}"
-              f" | length = {np.linalg.norm(tip_offset):.4f} m")
+    # Board centre for the behaviour. The pen tip offset is measured later,
+    # in the hand, right after the pickup (PenPickup "measure" step).
+    if hasattr(rpwv, "calibrate") and board_center is not None:
+        rpwv.calibrate(None, board_center)
 
     # Turn the drawing / viewing heading to the board edges, so the wrist
     # camera sees the board square to the image (DEVLOG Step 16p).

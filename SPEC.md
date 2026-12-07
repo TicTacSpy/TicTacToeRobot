@@ -32,13 +32,13 @@ Slides are made on Sunday.
 
 ## 2. Current State of the Repo
 
-*Updated 2026-12-05, after the P1 work was merged into `dev`.*
+*Updated 2026-12-06, after W8 (pen pickup) on `feat/p1-pen-box`.*
 
 | Proposal promise | Status | Where |
 |---|---|---|
 | Two UR5e arms | ✅ A and B face each other across the board; both run the same controller | [worlds/TicTacToeRobot.wbt](worlds/TicTacToeRobot.wbt) |
 | Board + drawing X / O | 🟡 Board with a 3×3 grid and a `size` field ✅. The Pen draws lines with ≤ 1.2 mm error ✅. X / O stroke shapes are not done yet (M2) | [protos/TicTacToeBoard.proto](protos/TicTacToeBoard.proto), [pen_test.py](controllers/ur5e_controller/pen_test.py) |
-| Red/blue pens in holders | 🟡 A red pen (A) and a blue pen (B) are fixed in the grippers from the start. There are no holders and no pickup (W8, stretch) | world, `toolSlot` |
+| Red/blue pens in holders | ✅ Each arm picks up its own pen (A red, B blue) from its holder at startup and puts it back when the game is over; the winner first raises its arm (W8, checked in Webots) | [pen_pickup.py](controllers/ur5e_controller/robotics_functions/pen_pickup.py), [PenHolder.proto](protos/PenHolder.proto), [PhysicalPen.proto](protos/PhysicalPen.proto) |
 | Inverse kinematics (Newton-Raphson) | ✅ Done: Jacobian pseudo-inverse, iterative | [inverse_kinematics.py](controllers/ur5e_controller/inverse_kinematics.py) |
 | Forward kinematics | ✅ Done. Matches the Supervisor to about 1 mm | [kinematic_helpers.py](controllers/ur5e_controller/kinematic_helpers.py) |
 | Trajectory generation | ✅ Cubic joint-space interpolation, 0.5 rad/s limit | [trajectory_generation.py](controllers/ur5e_controller/trajectory_generation.py) |
@@ -49,8 +49,10 @@ Slides are made on Sunday.
 | Experiments (board size, lighting) | 🟡 Hooks ready: board size is read from the Supervisor at startup; the light's brightness, colour, direction and shadows can be set from code (W6 ✅). Experiment scripts not written yet (E1, E2) | `sync_frames_from_supervisor()` in [ur5e_controller.py](controllers/ur5e_controller/ur5e_controller.py), [lighting.py](controllers/ur5e_controller/lighting.py), [light_test.py](controllers/ur5e_controller/light_test.py) |
 
 The controller picks a behaviour from the robot's `controllerArgs`. Shared test-world settings are read independently from [test_world_parameters.json](controllers/ur5e_controller/test_world_parameters.json):
+- Every drawing mode below (`pen_test`, `turn_test`, `light_test`, `view_test`) first picks up the pen (§4.2).
 - `pen_test` draws one test line.
-- `turn_test` plays a scripted game of short dashes, with real turn-taking.
+- `turn_test` plays a scripted game of X / O marks, with real turn-taking. The default script ends in a draw; `["turn_test", "x_wins"]` plays a 5-move game that A wins with row 2, to show the end-of-game behaviour.
+- `grasp_test` checks the grasp: each arm picks up its pen, shakes it, draws a dash and reports how far the pen moved in the hand.
 - `light_test` runs a short X-win game under the configured lighting condition. A photographs the board during its second turn, then returns home and resumes play.
 - No argument runs the HW4 pick-and-place state machine in [your_code_here.py](controllers/ur5e_controller/your_code_here.py). It will be **replaced** by the `game` mode (M4).
 
@@ -59,6 +61,7 @@ Useful facts about the world:
 - Wrist camera: 640×480, FOV 1.0472 rad (60°), so the focal length is f ≈ 320 / tan(30°) ≈ **554 px**.
 - Both robots have `supervisor TRUE`, so the Supervisor API can read ground truth for experiments.
 - Lighting: a `DEF LIGHT DirectionalLight` pointing straight down (`intensity 3`) plus the `DEF BACKGROUND TexturedBackground` image-based light at a fixed `luminosity 0.3`. Only `PBRAppearance` materials are lit by the background; a classic `Material` stays dark.
+- Pens: `DEF PEN_A` (red) and `DEF PEN_B` (blue) are `PhysicalPen` robots standing in `DEF PEN_HOLDER_A` / `PEN_HOLDER_B`. There is no pen in the grippers' `toolSlot` any more.
 - ⚠️ Changing the background `luminosity` while the simulation runs wipes all Pen ink, and the board takes no new ink until Reload World. Vary the `DirectionalLight` instead (§6).
 
 ---
@@ -74,7 +77,7 @@ Useful facts about the world:
 | D5 | **Simulation speed** | `joint_limit = 0.5 rad/s` → 0.008 rad/tick. A game can have up to 9 moves, each with several strokes, which takes minutes of sim time | Raise `joint_limit` for the demo if the motion stays stable. Speed up the video in editing |
 | D6 | **Pixel → world mapping** | Drawing needs cell centers in world coordinates, not pixels | **Option A (MVP):** the board pose is known (fixed in the world), so cell centers are computed directly and the camera only decides occupancy. **Option B:** pinhole projection using f ≈ 554 px, known camera height and a downward-looking camera. **Option C:** reuse the existing visual-servo loop to center the camera over the cell, then apply the camera→pen offset |
 | D7 | **Pen contact height** | Too high → no ink. Too low → the arm pushes into the table and IK/physics misbehave | Set `maxDistance` to a few mm. Calibrate a `PEN_DOWN_Z` once and a `PEN_UP_Z` about 3–5 cm higher. Mark the pen tip with its own TCP offset |
-| D8 | **Picking up a pen from a holder** | Grasping thin objects is hard in sim. The gripper/pen contact can slip | **Stretch goal.** MVP: the pen is attached at startup. Write it up as a simplification |
+| D8 | **Picking up a pen from a holder** | Grasping thin objects is hard in sim. The gripper/pen contact can slip | **Done (W8).** The pen is its own small robot with physics (a Pen device can only belong to a robot), held by friction. Measured in Webots: it moves ≈ 1–2 mm in the hand after the grasp and ≈ 4 mm while pointing up; it is re-measured with the Supervisor after the pickup and before the put-back |
 | D9 | **RRT** | Promised in the proposal, but the table has almost no obstacles and joint-space collision checking takes a lot of work | **Stretch goal.** Cartesian-space RRT around simple box/sphere obstacles (pen holder, the other arm's area), then IK at each waypoint. The rubric only needs ≥2 course topics; kinematics + perception already cover that |
 | D10 | `__pycache__/` is committed | Noisy diffs and merge conflicts | Add a `.gitignore` and `git rm -r --cached` the pycache folders |
 
@@ -92,7 +95,8 @@ Useful facts about the world:
 | Table | centre `(0, 2.75)`, 1.4 m along world y, top at z = 0.70 | Centred on the board, so both robot bases stand 15 cm inside the edge |
 | Light | `DEF LIGHT DirectionalLight`, direction `(0, 0, −1)`, `intensity 3`, no shadows | The variable of Experiment 2. Set from code with `lighting.py` (§6) |
 | Background | `DEF BACKGROUND TexturedBackground`, `luminosity 0.3` | Fixed: never change it while drawing (it wipes the ink) |
-| Pen holders (stretch) | — | Only needed for D8 / W8 |
+| Pen holders | `DEF PEN_HOLDER_A PenHolder` at `(0.30, 2.60, 0.70)`, `DEF PEN_HOLDER_B` at `(0.30, 2.90, 0.70)` | Base frame `(0.40, ∓0.30)` for A / B: mirrored about the board's middle line, 0.5 m from each base, 30 cm apart. Static cup, 10 mm floor, 14 mm inside, 40 mm high |
+| Pens | `DEF PEN_A PhysicalPen` (red), `DEF PEN_B` (blue), standing in the holders | Each pen is a small `Robot` with a `Pen` device (ink always on, controller `pen_ink`), physics (20 g) and `contactMaterial "pen"`. `WorldInfo` sets its friction with the gripper pads to 1.5 |
 
 The crate and the two cubes from HW4 have been removed.
 
@@ -102,27 +106,34 @@ Both arms are the same `UR5e` PROTO and run the same controller (`ur5e_controlle
 
 | # | Device | Details |
 |---|---|---|
-| 1 | Robotiq 2F-85 gripper | Closed on the pen (for looks only; the pen has no physics) |
+| 1 | Robotiq 2F-85 gripper | Holds the picked-up pen by friction. Grasp point between the finger pads: toolSlot `(0, 0.14, 0)` = flange `(0, 0, −0.14)` |
 | 2 | Wrist camera `wrist_camera` | At toolSlot `(-0.05, 0, 0)`, looking along the tool axis (toolSlot +y = flange −z). See §4.3 |
-| 3 | `Pen` `pen` | A: red ink, B: blue ink. Tilted 20° toward the camera so the tip is in view. `maxDistance 0.01` (ink only within 1 cm), `leadSize 0.005` (5 mm line). Writes along its own −z axis |
-| 4 | `Emitter` `emitter` | Radio, channel 1 |
-| 5 | `Receiver` `receiver` | Radio, channel 1 |
+| 3 | `Emitter` `emitter` | Radio, channel 1 |
+| 4 | `Receiver` `receiver` | Radio, channel 1 |
+
+The pens are not in the `toolSlot` (until W8 a pen was fixed there, tilted 20°). A `Pen` device only draws for the robot it belongs to, so each pen is its own small robot (`PhysicalPen`: `maxDistance 0.01`, `leadSize 0.005`, writes along its own −z axis, ink always on).
 
 > ⚠️ New Solid devices must be added **at the end** of `toolSlot`. The PROTO's hidden joint parameters are numbered by Solid order, so inserting one earlier crashes Webots on load.
 
 **Heading.** The flange z axis is kept vertical, and its heading is aligned with the board edges at startup (`PenTest.align_to_board`, using `frames.board_yaw_base`). This keeps the wrist camera square to the board (§4.3) and follows the board if it is rotated.
 
-**Pen tip (TCP).** The tilted pen tip sits off the flange axis. The controller measures it at startup with the Supervisor as `tip_offset = R06ᵀ(tip − p06)` ≈ `(0.014, 0.0006, −0.1775)` m in the flange frame (length 0.178 m). All drawing targets are **pen-tip** targets. IK solves for the flange at `tip − R·tip_offset`, with the pen kept vertical.
+**Pen pickup and put-back** ([pen_pickup.py](controllers/ur5e_controller/robotics_functions/pen_pickup.py)). `ur5e_controller` wraps every drawing mode in `PickupFirst(PenPickup(...), behaviour)`, so the modes themselves are unchanged:
+1. **Pickup** (both arms at the same time, at startup): open the gripper → HOME → above the pen → lower slowly until the grasp point is 6.5 cm above the tip → close and wait 1 s → lift out of the holder → HOME.
+2. **Measure**: the Supervisor gives the pen tip in the flange frame, which becomes the behaviour's `tip_offset`. Each grasp differs by a few mm (e.g. A `(1.2, −0.2, −205.4)` mm, B `(−0.2, −0.1, −208.9)` mm), so it is measured every time.
+3. The behaviour runs (turn-taking, drawing, …).
+4. **End of game** (the behaviour reaches `OVER`): the **winner** raises its arm straight up with the gripper and pen pointing at the sky (joint angles, since this pose is singular for IK), holds it for 1.5 s and comes back. Then **both arms put their pens back**: HOME → measure the tip again (the pen can slide ≈ 4 mm while pointing up) → above the holder → lower until the tip is 3 mm above where it was picked up → open → lift → HOME. In Webots the pen ended up within 0.5 mm of where it started.
+
+**Pen tip (TCP).** All drawing targets are **pen-tip** targets. IK solves for the flange at `tip − R·tip_offset`, with the pen kept vertical. The held pen hangs straight along the tool axis, about 0.205 m below the flange.
 
 **Pen up / down.**
 - Drawing height: the tip is 3 mm above the board (`PEN_GAP`, below `maxDistance`).
 - Travel height: 4 cm above the board (`LIFT`).
-- The controller calls `pen.write(True/False)` only after the joints are within 1e-3 rad of the goal (settle), so tracking lag does not leave stray ink.
+- The pen's ink is always on: it only leaves ink within 1 cm of the board, so lowering to `PEN_GAP` puts the pen down and lifting by `LIFT` takes it up. Moves settle within 1e-3 rad before the pen goes down or up.
 
 **Sharing the table (no collisions).**
 - Only the robot whose turn it is leaves home. The other one holds still at **HOME**.
 - HOME is the pen tip at `(0.30, 0, 0.25)` in the robot's own base frame: 13 cm back from the near edge of the board and 25 cm up.
-- In the offline simulation of the scripted game, the two arms never came closer than 17.4 cm, even while one was drawing in the row nearest the other.
+- In the offline simulation of the scripted game, the two arms never came closer than 14.3 cm (joint centres, not the arm surfaces), even while one was drawing in the row nearest the other. It was 17.4 cm with the earlier short dashes; the bigger X / O marks bring the arms closer. The simultaneous pickup and the end of the game stay further apart (≥ 27 cm).
 - Any new pose (X / O strokes) must keep the idle arm's HOME clear. Test with both arms running. With A at the view pose (§4.3) and B at HOME, the arms stay at least 23.8 cm apart (offline simulation).
 
 ### 4.3 Camera design
@@ -139,7 +150,8 @@ A fixed overhead camera is still the backup if wrist-camera perception is too un
 **What the wrist camera sees**
 - 640×480, FOV 60°, f ≈ 554 px. Each robot's controller opens its own preview window (`Wrist Camera UR5e_A` / `UR5e_B`).
 - The camera is fixed to the hand, so its pose is known from FK of the joint angles. FK is accurate to about 1 mm, so at a known pose it acts as a calibrated pinhole camera.
-- **The gripper fingers always cover the right ~quarter of the image** (x > ~495 px), and **the pen tip is always at about (445, 240)**. Both are fixed to the hand with the camera, so moving the arm never removes them. The view pose keeps the board to the left of them.
+- **The gripper fingers always cover the right ~quarter of the image** (x > ~495 px). They are fixed to the hand with the camera, so moving the arm never removes them. The view pose keeps the board to the left of them.
+- The held pen hangs straight down between the fingers, so its tip is **hidden behind the fingers** and not in the image. (Before W8 the pen was tilted so its tip showed at about (445, 240); `light_test` still masks that box, which is now harmless.)
 - At the aligned heading, image right = the robot's base −y and image up = base +x. **A's image therefore shows the board exactly in the §4.4 layout** (row 0 at the top, col 0 on the left; checked in Webots). B looks from the opposite side, so its image is **rotated 180°**: image cell (i, j) = board (2−i, 2−j) (checked in Webots with `view_test`). `perceive_board` must always return the board in the shared convention, using the robot name to undo the rotation.
 
 **The camera has two jobs in a turn**
@@ -149,8 +161,8 @@ A fixed overhead camera is still the backup if wrist-camera perception is too un
 | **VIEW**: read the board | Start of every turn, before choosing a move | 🔴 MVP | Move to a fixed view pose above the board, grab one frame, and run `perceive_board(img, robot)` → 3×3 of `'X'`/`'O'`/`None`. Cells are classified by red / blue ink pixel ratio (HSV, V1/V2) |
 | **ALIGN**: check before drawing | Hovering over the target cell with the pen up, before pen down | 🟢 Stretch | The camera sees the pen tip and the cell together. Correct the pixel error, then put the pen down (visual servoing, D6 option C, reuses HW4 code). This catches a wrong position *before* ink is laid, not after |
 
-**View pose (tested for A and B in Webots; reuse it for GO_TO_VIEW).** Implemented as `LightTest._view_tip()` in [light_test.py](controllers/ur5e_controller/light_test.py):
-- Pen tip 25 cm above the board centre (`VIEW_HEIGHT`), so the camera is about 0.43 m above the board.
+**View pose (tested for A and B in Webots; reuse it for GO_TO_VIEW).** Implemented as `LightTest._view_tip()` in [light_test.py](controllers/ur5e_controller/experiment/light_test.py):
+- Pen tip 25 cm above the board centre (`VIEW_HEIGHT`), so the camera is about 0.43 m above the board. These numbers were tuned with the old fixed pen (`VIEW_TIP_OFFSET`); `_view_tip()` shifts the target by the difference to the held pen's `tip_offset`, so the **camera ends up in the same place** with any pen and the pixel numbers below still hold.
 - Shifted 8 cm toward image-right (`VIEW_SHIFT`), which moves the board about 104 px left in the image, clear of the gripper and the pen tip.
 - Heading aligned with the board, so the board is upright in the image.
 - The grid lines are at **x = 109, 212, 316, 417 px** and **y = 86, 189, 293, 395 px** (cells ≈ 103 px), **the same for A and B within 1 px**. At this fixed pose V2 can cut cells along these lines without a perspective warp; for B, flip the indices.
@@ -174,7 +186,7 @@ Cell (r, c) center = board center + R_board·((c − 1)·cell, (1 − r)·cell, 
 
 ### 4.5 One turn, step by step
 
-Both robots start by moving to HOME. A moves first. Then, every turn:
+Both robots first pick up their pens and move to HOME (§4.2). A moves first. Then, every turn:
 
 | # | Active robot (its turn) | Other robot |
 |---|---|---|
@@ -193,6 +205,8 @@ WAIT_TURN ──(my turn)──► GO_TO_VIEW ──► PERCEIVE ──► CHOOS
 SIGNAL_DONE ◄── RETURN_HOME ◄── DRAW (per stroke: approach → pen down → trace → pen up)
      │
      └──(winner or full board, or OVER received)──► GAME_OVER
+                                                     │
+              winner: RAISE_ARM ──► both: PUT_PEN_BACK ◄─┘
 ```
 
 - Each robot keeps its own copy of the board from perception; the `DONE` messages are the cross-check.
@@ -224,7 +238,9 @@ OVER <X|O|draw>            # game over
 | `world_parameters.py` / `test_world_parameters.json` | P1 | Shared board size and light condition, applied for every controller mode | `load_test_world_parameters()` |
 | `view_test.py` ✅ | P1 | View-pose test: A and B each photograph the board from the view pose | `ViewTest(LightTest)` |
 | `your_code_here.py` → `game` mode | P1 + P3 | New turn-based state machine (§4.5) | Keeps the `getRobotCommand(tt, current_q, img)` signature |
-| `ur5e_controller.py` ✅ | P1 | Device setup (Pen, Emitter, Receiver, camera), Supervisor sync of base and board poses, pen-tip calibration, mode switch from `controllerArgs` | |
+| `robotics_functions/pen_pickup.py` ✅ | P1 | Pen pickup, tip measurement, winner's raised arm, put-back (W8) | `PenPickup(robot_name, supervisor)`, `PickupFirst(pickup, behaviour)` |
+| `grasp_test.py` ✅ | P1 | Grasp check: pickup, fast shake, dash, Supervisor report of the pen in the hand | `GraspTest(PenPickup)` |
+| `ur5e_controller.py` ✅ | P1 | Device setup (Emitter, Receiver, camera), Supervisor sync of base and board poses, mode switch from `controllerArgs`, wraps the drawing modes in `PickupFirst` | |
 | `experiments/` *(new)* | P2 | Scripts and CSV output | See §6 |
 
 ---

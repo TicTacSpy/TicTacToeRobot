@@ -1,0 +1,155 @@
+"""Tests for robotics_functions/pen_pickup.py (W8) without Webots: a fake
+pen stands in its holder until the gripper closes on it, then follows the
+grasp point 2.5 mm lower than planned (as measured in Webots)."""
+
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "controllers" / "ur5e_controller"), str(ROOT)]
+
+import frames  # noqa: E402
+from controllers.ur5e_controller.experiment import light_test  # noqa: E402
+from controllers.ur5e_controller.experiment.pen_test import PenTest  # noqa: E402
+from controllers.ur5e_controller.robotics_functions.pen_pickup import (  # noqa: E402
+    GRASP_OFFSET, PenPickup, PickupFirst,
+)
+
+HELD_TIP = np.array([0.0, 0.0, -0.2025])      # tip in the flange frame once grasped
+START_A = [-0.2498, -1.4832, 1.9782, -2.0657, -1.5708, 1.3210]
+
+
+class FakePen:
+    def __init__(self):
+        self.pickup = None
+        self.held = False
+
+    def getPosition(self):
+        p = self.pickup
+        if p.closed and p.steps and p.steps[p.step_i - 1][0] == "grip":
+            self.held = True
+        if not self.held:
+            return [0.3, 2.6, 0.708]
+        T = p.ik.getTransformMatrix(p.measured_q)
+        return list(frames.base_to_world(T[:3, 3] + T[:3, :3] @ HELD_TIP, p.robot_name))
+
+    def getOrientation(self):
+        return list(np.eye(3).ravel())
+
+
+class FakeSupervisor:
+    def __init__(self, pen):
+        self.pen = pen
+
+    def getFromDef(self, name):
+        return self.pen if name == "PEN_A" else None
+
+
+def run(controller, ticks=4000):
+    """Drive the controller like ur5e_controller does (no lag: measured = commanded)."""
+    q = START_A
+    for tt in range(ticks):
+        controller.measured_q = q
+        q = controller.getRobotCommand(tt, q, None)[:6]
+    return q
+
+
+class PenPickupTest(unittest.TestCase):
+    def make(self):
+        pen = FakePen()
+        pickup = PenPickup("UR5e_A", FakeSupervisor(pen))
+        pen.pickup = pickup
+        return pickup
+
+    def test_missing_pen(self):
+        with self.assertRaises(LookupError):
+            PenPickup("UR5e_B", FakeSupervisor(FakePen()))
+
+    def test_picks_up_and_measures_tip(self):
+        pickup = self.make()
+        np.testing.assert_allclose(pickup.tip_offset, GRASP_OFFSET)
+        run(pickup, 3000)
+        self.assertTrue(pickup.finished)
+        self.assertTrue(pickup.closed)                     # still holding the pen
+        np.testing.assert_allclose(pickup.tip_offset, HELD_TIP, atol=1e-6)
+
+
+class PickupFirstTest(unittest.TestCase):
+    def test_hands_over_with_measured_offset(self):
+        pen = FakePen()
+        pickup = PenPickup("UR5e_A", FakeSupervisor(pen))
+        pen.pickup = pickup
+        behaviour = PenTest()
+        wrapper = PickupFirst(pickup, behaviour)
+        centre = frames.world_to_base(frames.board()["center"], "UR5e_A")
+        wrapper.calibrate(None, centre)
+        wrapper.align_to_board(frames.board_yaw_base("UR5e_A"))
+        np.testing.assert_allclose(pickup.rot, behaviour.rot)
+
+        run(wrapper, 3000)
+        self.assertTrue(wrapper.handed_over)
+        np.testing.assert_allclose(behaviour.tip_offset, HELD_TIP, atol=1e-6)
+        np.testing.assert_allclose(behaviour.board_center, centre)
+        self.assertIs(wrapper.done, behaviour.done)        # attributes pass through
+
+
+class FakeLink:
+    def __init__(self, me, result):
+        self.me, self.result = me, result
+
+
+class FakeGame(PenTest):
+    """A behaviour whose game is already over."""
+    def __init__(self, me, result):
+        super().__init__()
+        self.state = "OVER"
+        self.link = FakeLink(me, result)
+
+
+class EndingTest(unittest.TestCase):
+    def play(self, result):
+        pen = FakePen()
+        pickup = PenPickup("UR5e_A", FakeSupervisor(pen))
+        pen.pickup = pickup
+        wrapper = PickupFirst(pickup, FakeGame("A", result))
+        wrapper.calibrate(None, frames.world_to_base(frames.board()["center"], "UR5e_A"))
+        run(wrapper, 6000)
+        return wrapper, pickup
+
+    def test_winner_raises_then_puts_back(self):
+        wrapper, pickup = self.play("X")               # A plays X
+        self.assertTrue(wrapper.ending and pickup.finished)
+        kinds = [s[0] for s in pickup.steps]
+        self.assertIn("hold", kinds)                   # the raised arm
+        self.assertFalse(pickup.closed)                # gripper open: pen released
+
+    def test_loser_and_draw_only_put_back(self):
+        for result in ("O", "draw"):
+            wrapper, pickup = self.play(result)
+            self.assertTrue(wrapper.ending and pickup.finished)
+            self.assertNotIn("hold", [s[0] for s in pickup.steps])
+            self.assertFalse(pickup.closed)
+
+
+class ViewTipTest(unittest.TestCase):
+    def test_camera_stays_put_with_any_pen(self):
+        """_view_tip() moves the target by the tip offset change, so the
+        flange (and the camera) ends up in the same place."""
+        test = light_test.LightTest.__new__(light_test.LightTest)
+        PenTest.__init__(test)
+        test.board_center = np.array([0.55, 0.10, 0.001])
+        flanges = []
+        for offset in (light_test.VIEW_TIP_OFFSET, HELD_TIP):
+            test.tip_offset = np.array(offset)
+            flanges.append(test._view_tip() - test.rot @ test.tip_offset)
+        np.testing.assert_allclose(flanges[0], flanges[1], atol=1e-12)
+
+    def test_output_dir_is_repo_output(self):
+        self.assertEqual(light_test.OUT_DIR, ROOT / "output" / "light_test")
+
+
+if __name__ == "__main__":
+    unittest.main()
