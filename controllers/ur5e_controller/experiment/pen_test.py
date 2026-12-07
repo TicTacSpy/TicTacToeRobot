@@ -31,9 +31,7 @@ BIRD_EYE_Q = [-0.1, -1.6, 1.6, -1.7, -1.6, 0.0]
 DEFAULT_TIP_OFFSET = np.array([0.0, 0.0, -0.18])
 DEFAULT_BOARD_CENTER = np.array([0.55, 0.10, 0.001])  # A's base frame (Supervisor, DEVLOG Step 5)
 
-# Joint speed limit for drawing and travel (rad/s). 0.5 until 2026-12-07; 1.0
-# brings a whole game to ~78 s of sim time. The held pen stayed put in the
-# grasp test at 1.5 rad/s.
+# Joint speed limit for drawing and travel (rad/s).
 JOINT_SPEED = 1.0
 PEN_GAP = 0.0       # target the board surface; Pen maxDistance is 0.01 m
 LIFT = 0.04         # pen-up height above the drawing height
@@ -41,10 +39,9 @@ LINE_LEN = 0.10     # length of the test line
 ROW_OFFSET = -0.08  # draw one cell (0.08 m) closer to the robot than the board centre
 STEP = 0.01        # spacing of trace waypoints, keeps the joint-space path close to a straight line
 
-# The real joints lag the commanded trajectory (Webots position control), by
-# up to ~7 mm at the tip. Before the pen goes down or up, wait for the measured
-# joints to reach the goal. The timeout only triggers a warning; it must not
-# let the pen continue before the arm has settled.
+# The real joints lag the commanded trajectory (Webots position control).
+# Before pen down/up transitions, wait for the measured joints to reach the
+# goal. The timeout only warns; it never advances while the arm is unsettled.
 SETTLE_TOL = 1e-3       # rad (~0.5 mm at the tip)
 SETTLE_WARNING_AFTER = 125  # ticks (2 s)
 
@@ -178,7 +175,7 @@ class PenTest:
         print("[pen_test] done: line drawn, pen up")
 
     def _needs_settle(self):
-        """True if the next segment switches the pen (down or up)."""
+        """Settle only when the next waypoint changes the pen state."""
         nxt = self.idx + 1
         next_pen = self.waypoints[nxt][1] if nxt < len(self.waypoints) else False
         return next_pen != self.pen_down

@@ -254,7 +254,8 @@ elif MODE == "turn_test":
               f"minimax {TurnTest.USE_MINIMAX}")
         print("[turn_test] scripted game: X wins with row 2")
     link = TurnLink(robot, ROBOT_NAME[-1], timestep)   # "UR5e_A" -> "A"
-    rpwv = TurnTest(ROBOT_NAME, link)
+    rpwv = TurnTest(
+        ROBOT_NAME, link, expected_board_size=WORLD_PARAMETERS["board_size_m"])
 elif MODE == "light_test":
     from turns import TurnLink
     from controllers.ur5e_controller.experiment.light_test import LightTest
@@ -310,6 +311,8 @@ if robot.step(timestep) != -1:
         print(f"[pen] heading aligned to the board edges (turned {turned:+.1f} deg)")
 
 last_pen_down = False
+stroke_gap_min_mm = None
+stroke_gap_max_mm = None
 
 try:
     while robot.step(timestep) != -1:
@@ -328,12 +331,28 @@ try:
             motor.setPosition(desired_command[j])
 
         pen_down = bool(getattr(rpwv, "pen_down", False))
+        if pen_down and pen_node is not None and board_node is not None:
+            tip_true = world_to_base(pen_node.getPosition())
+            board_z = world_to_base(board_node.getPosition())[2]
+            gap_mm = 1000 * (tip_true[2] - board_z)
+            if stroke_gap_min_mm is None:
+                stroke_gap_min_mm = gap_mm
+                stroke_gap_max_mm = gap_mm
+            else:
+                stroke_gap_min_mm = min(stroke_gap_min_mm, gap_mm)
+                stroke_gap_max_mm = max(stroke_gap_max_mm, gap_mm)
         if pen_down != last_pen_down:
             if pen:
                 pen.write(pen_down)
             # PhysicalPen is a separate Robot, so report its Supervisor pose
             # even when this UR5e has no Pen device in its toolSlot.
             report_pen("pen DOWN" if pen_down else "pen UP", measured_q)
+            if not pen_down and stroke_gap_min_mm is not None:
+                print(f"[pen] stroke board-gap range = "
+                      f"{stroke_gap_min_mm:+.1f} to {stroke_gap_max_mm:+.1f} mm "
+                      "(Pen maxDistance 10 mm)")
+                stroke_gap_min_mm = None
+                stroke_gap_max_mm = None
             last_pen_down = pen_down
 
         if desired_command[-1]:

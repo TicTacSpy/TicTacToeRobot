@@ -95,7 +95,7 @@ Useful facts about the world:
 | Table | centre `(0, 2.75)`, 1.4 m along world y, top at z = 0.70 | Centred on the board, so both robot bases stand 15 cm inside the edge |
 | Light | `DEF LIGHT DirectionalLight`, direction `(0, 0, −1)`, `intensity 3`, no shadows | The variable of Experiment 2. Set from code with `lighting.py` (§6) |
 | Background | `DEF BACKGROUND TexturedBackground`, `luminosity 0.3` | Fixed: never change it while drawing (it wipes the ink) |
-| Pen holders | `DEF PEN_HOLDER_A PenHolder` at `(0.30, 2.60, 0.70)`, `DEF PEN_HOLDER_B` at `(0.30, 2.90, 0.70)` | Base frame `(0.40, ∓0.30)` for A / B: mirrored about the board's middle line, 0.5 m from each base, 30 cm apart. Static cup, 10 mm floor, 14 mm inside, 40 mm high |
+| Pen holders | `DEF PEN_HOLDER_A PenHolder` at `(0.30, 2.60, 0.70)`, `DEF PEN_HOLDER_B` at `(-0.30, 3.05, 0.70)` | Base frame `(0.40, -0.30)` for A and `(0.25, -0.30)` for B, matching the lateral pickup side. B is beyond the 0.5 m board edge. Static cup, 10 mm floor, 14 mm inside, 40 mm high |
 | Pens | `DEF PEN_A PhysicalPen` (red), `DEF PEN_B` (blue), standing in the holders | Each pen is a small `Robot` with a `Pen` device (ink always on, controller `pen_ink`), physics (20 g) and `contactMaterial "pen"`. `WorldInfo` sets its friction with the gripper pads to 1.5 |
 
 The crate and the two cubes from HW4 have been removed.
