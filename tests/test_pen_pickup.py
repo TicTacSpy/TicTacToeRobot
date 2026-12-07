@@ -144,6 +144,7 @@ class ViewTipTest(unittest.TestCase):
         """_view_tip() moves the target by the tip offset change, so the
         flange (and the camera) ends up in the same place."""
         test = light_test.LightTest.__new__(light_test.LightTest)
+        test.robot_name = "UR5e_A"
         PenTest.__init__(test)
         test.board_center = np.array([0.55, 0.10, 0.001])
         flanges = []
@@ -157,6 +158,13 @@ class ViewTipTest(unittest.TestCase):
 
 
 class DrawingHeightTest(unittest.TestCase):
+    def test_board_estimate_must_match_configured_scale(self):
+        game = TurnTest.__new__(TurnTest)
+        game.expected_board_size = 0.5
+
+        self.assertFalse(game._board_size_is_plausible(0.1591))
+        self.assertTrue(game._board_size_is_plausible(0.5054))
+
     def test_settle_timeout_does_not_advance_pen_before_contact(self):
         test = PenTest.__new__(PenTest)
         test.goal_q = np.zeros(6)
@@ -169,6 +177,25 @@ class DrawingHeightTest(unittest.TestCase):
 
         test.measured_q = np.zeros(6)
         self.assertTrue(test._settled(SETTLE_WARNING_AFTER + 2))
+
+    def test_intermediate_stroke_waypoint_does_not_wait_for_settling(self):
+        test = PenTest.__new__(PenTest)
+        test.idx = 1
+        test.waypoints = [(np.zeros(3), False), (np.zeros(3), True), (np.ones(3), True)]
+        test.pen_down = True
+        test.goal_q = np.zeros(6)
+        test.start_q = np.zeros(6)
+        test.box_held = True
+        test.done = False
+        test.ik = SimpleNamespace(setTransformMatrix=lambda q: None)
+        test.traj_gen = SimpleNamespace(
+            generateTrajectory=lambda positions, tt: positions[-1])
+        test.measured_q = np.full(6, 0.01)
+        test.settle_start = None
+        test.settle_warning_sent = False
+
+        test.getRobotCommand(0, np.zeros(6), None)
+        self.assertEqual(test.idx, 2)
 
     def test_small_board_game_waypoints_target_surface(self):
         board = {"center": np.array([-0.1, 2.75, 0.701]), "size": 0.1, "yaw": 0.0}
@@ -183,6 +210,33 @@ class DrawingHeightTest(unittest.TestCase):
 
         self.assertTrue(drawing_z)
         np.testing.assert_allclose(drawing_z, surface_z, atol=1e-12)
+
+    def test_large_board_home_stays_outside_board_footprint(self):
+        board = {"center": np.array([-0.1, 2.75, 0.701]), "size": 0.5, "yaw": 0.0}
+        game = TurnTest.__new__(TurnTest)
+        game.robot_name = "UR5e_A"
+        game.board_est = board
+        game.link = SimpleNamespace(me="A")
+
+        home = game._home_tip()
+        centre = frames.world_to_base(board["center"], game.robot_name)
+        half_extent = board["size"] / 2
+        self.assertGreaterEqual(centre[0] - half_extent - home[0], 0.1)
+        np.testing.assert_allclose(game._build_waypoints()[0][0], home)
+        np.testing.assert_allclose(game._mark_waypoints(1, 1)[-1][0], home)
+
+    def test_o_waypoints_keep_pen_down_until_the_loop_closes(self):
+        board = {"center": np.array([-0.1, 2.75, 0.701]), "size": 0.5, "yaw": 0.0}
+        game = TurnTest.__new__(TurnTest)
+        game.robot_name = "UR5e_A"
+        game.board_est = board
+        game.link = SimpleNamespace(me="B")
+
+        waypoints = game._mark_waypoints(1, 1)
+        down_indices = [i for i, (_, down) in enumerate(waypoints) if down]
+        self.assertTrue(down_indices)
+        self.assertEqual(down_indices, list(range(down_indices[0], down_indices[-1] + 1)))
+        np.testing.assert_allclose(waypoints[down_indices[-1]][0][:2], waypoints[1][0][:2])
 
 
 if __name__ == "__main__":

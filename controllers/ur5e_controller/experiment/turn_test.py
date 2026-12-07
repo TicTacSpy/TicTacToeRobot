@@ -53,14 +53,15 @@ from controllers.ur5e_controller.game_functions.game_logic import choose_move, w
 from turns import MARKS
 from controllers.ur5e_controller.experiment.pen_test import PenTest, PEN_GAP, LIFT, STEP
 
-# Pen-tip home in the robot's own base frame: in front of the base and high,
-# 13 cm short of the board's near edge (0.43 m), so the idle arm stays clear
-# of the board while the other one draws.
+# Nominal home for a 0.24 m board. _home_tip() keeps the pen 13 cm outside the
+# current board footprint, so the idle arm stays clear as the board grows.
 HOME_TIP = np.array([0.30, 0.0, 0.25])
+HOME_CLEARANCE = 0.13
 DASH_LEN = 0.03     # length of the dash drawn in a cell
 SEE_TICKS = 31      # wait at the view pose before taking the frame (0.5 s): the arm settles
 GAME_OUT_DIR = Path(__file__).resolve().parents[3] / "output" / "game"
 LOOK_RETRIES = 2    # extra frames to try when no board is found
+BOARD_SIZE_REL_TOL = 0.25
 VISION_LOG_FIELDS = [
     "robot", "move", "try", "found", "edge_strength",
     "est_x", "est_y", "est_size", "est_yaw_deg",
@@ -90,10 +91,18 @@ class TurnTest(PenTest):
     # True: look at the board with the wrist camera before every move.
     USE_CAMERA = True
 
-    def __init__(self, robot_name, link):
+    def __init__(self, robot_name, link, expected_board_size=None):
         """robot_name: "UR5e_A"/"UR5e_B" (for frames). link: a turns.TurnLink."""
         self.robot_name = robot_name
         self.link = link
+        if expected_board_size is None:
+            expected_board_size = NOMINAL_BOARD["size"]
+        self.expected_board_size = float(expected_board_size)
+        if not math.isfinite(self.expected_board_size) or self.expected_board_size <= 0:
+            raise ValueError("expected_board_size must be a positive finite number")
+        self.nominal_board = dict(NOMINAL_BOARD)
+        self.nominal_board["center"] = np.array(NOMINAL_BOARD["center"], dtype=float).copy()
+        self.nominal_board["size"] = self.expected_board_size
         self.cells = list(TEST_CELLS[link.me])
         self.cell = None
         self.state = "HOME"
@@ -105,13 +114,27 @@ class TurnTest(PenTest):
 
     def _build_waypoints(self):
         """Initial plan (also rebuilt by calibrate()): just go home."""
-        return [(HOME_TIP.copy(), False)]
+        return [(self._home_tip(), False)]
 
     def _drawing_board(self):
         """The board to draw on: the camera estimate when the game uses the
         camera, else None (frames then uses the true board; the scripted
         light / view tests)."""
         return self.board_est if self.USE_CAMERA else None
+
+    def _home_tip(self):
+        board = self._drawing_board()
+        if board is None:
+            board = self.nominal_board if self.USE_CAMERA else frames.board()
+        centre = frames.world_to_base(np.array(board["center"], dtype=float), self.robot_name)
+        yaw = frames.board_yaw_base(self.robot_name, board=board)
+        half_extent_x = 0.5 * float(board["size"]) * (
+            abs(np.cos(yaw)) + abs(np.sin(yaw)))
+        return np.array([
+            centre[0] - half_extent_x - HOME_CLEARANCE,
+            HOME_TIP[1],
+            HOME_TIP[2],
+        ])
 
     def _cell_center(self, r, c):
         return frames.cell_center_base(r, c, self.robot_name, board=self._drawing_board())
@@ -130,7 +153,7 @@ class TurnTest(PenTest):
         for i in range(1, int(round(DASH_LEN / STEP)) + 1):
             wps.append((np.array([x, y0 + i * STEP, z_down]), True))
         wps.append((np.array([x, y0 + DASH_LEN, z_up]), False))
-        wps.append((HOME_TIP.copy(), False))
+        wps.append((self._home_tip(), False))
         return wps
 
     def _mark_waypoints(self, r, c):
@@ -161,9 +184,10 @@ class TurnTest(PenTest):
                     x = px + t * (qx - px)
                     y = py + t * (qy - py)
                     wps.append((np.array([x, y, z_down]), True))
-            wps.append((np.array([qx, qy, z_up]), False))
+            end_x, end_y = points[-1]
+            wps.append((np.array([end_x, end_y, z_up]), False))
 
-        wps.append((HOME_TIP.copy(), False))
+        wps.append((self._home_tip(), False))
         return wps
 
     # ------------------------------------------------------------------
@@ -200,7 +224,7 @@ class TurnTest(PenTest):
         the first look (and in the scripted tests without the camera)."""
         if not self.USE_CAMERA:
             return view_tip(self.board_center, self.rot, self.tip_offset)
-        board = self.board_est or NOMINAL_BOARD
+        board = self.board_est or self.nominal_board
         centre = frames.world_to_base(np.array(board["center"], dtype=float), self.robot_name)
         return view_tip(centre, self.rot, self.tip_offset)
 
@@ -215,6 +239,18 @@ class TurnTest(PenTest):
         row = {"robot": self.link.me, "move": n, "try": self.look_tries}
 
         det = detect_board(img)
+        if det is not None:
+            T06 = self.ik.getTransformMatrix(current_q)
+            estimate = board_from_detection(det, T06, self.robot_name, self.nominal_board)
+            if self._board_size_is_plausible(estimate["size"]):
+                self.board_est = estimate
+                row["edge_strength"] = round(det["edge_strength"], 1)
+                self._compare_with_truth(row)
+            else:
+                print(f"[vision] rejected implausible board size "
+                      f"{estimate['size'] * 1000:.1f} mm; expected about "
+                      f"{self.expected_board_size * 1000:.1f} mm")
+                det = None
         row["found"] = det is not None
         if det is None:
             self.look_tries += 1
@@ -225,13 +261,9 @@ class TurnTest(PenTest):
             print("[vision] BOARD NOT FOUND: drawing on the "
                   f"{'last estimate' if self.board_est else 'nominal board'}")
             if self.board_est is None:
-                self.board_est = dict(NOMINAL_BOARD)
+                self.board_est = dict(self.nominal_board)
             seen = perceive_board(img, self.robot_name, self.board_est["size"])
         else:
-            T06 = self.ik.getTransformMatrix(current_q)
-            self.board_est = board_from_detection(det, T06, self.robot_name, NOMINAL_BOARD)
-            row["edge_strength"] = round(det["edge_strength"], 1)
-            self._compare_with_truth(row)
             seen = perceive_board(img, self.robot_name, detection=det)
         self.look_tries = 0
 
@@ -246,6 +278,10 @@ class TurnTest(PenTest):
         print(f"[vision] PERCEPTION ERROR: camera sees {board_text(seen)}, "
               f"move log says {board_text(logged)}; playing from the move log")
         return logged
+
+    def _board_size_is_plausible(self, size):
+        """Reject a square/cell mistaken for the configured full board."""
+        return abs(float(size) / self.expected_board_size - 1.0) <= BOARD_SIZE_REL_TOL
 
     def _compare_with_truth(self, row):
         """Print the camera estimate and its error against the Supervisor's
