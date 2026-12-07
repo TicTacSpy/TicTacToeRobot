@@ -19,7 +19,7 @@ from controllers.ur5e_controller.game_functions.drawing import (
     mark_size_for_cell,
     mark_strokes,
 )
-from controllers.ur5e_controller.game_functions.game_logic import winner
+from controllers.ur5e_controller.game_functions.game_logic import choose_move, winner
 from turns import MARKS
 from controllers.ur5e_controller.experiment.pen_test import PenTest, PEN_GAP, LIFT, STEP
 
@@ -38,6 +38,13 @@ TEST_CELLS = {
 
 
 class TurnTest(PenTest):
+    # True: pick each cell with minimax. False: follow the scripted self.cells
+    # (light_test / view_test need a fixed game, so they turn this off).
+    USE_MINIMAX = True
+    # Chance that each robot plays a random cell instead of the minimax move.
+    # Both robots slip sometimes, so either side can win.
+    MISTAKE_RATE = {"A": 0.1, "B": 0.1}
+
     def __init__(self, robot_name, link):
         """robot_name: "UR5e_A"/"UR5e_B" (for frames). link: a turns.TurnLink."""
         self.robot_name = robot_name
@@ -118,13 +125,27 @@ class TurnTest(PenTest):
             return [*current_q, self.box_held]       # hold still
         return super().getRobotCommand(tt, current_q, current_image_bgr)
 
+    def _board_from_moves(self):
+        """Rebuild the 3x3 board from every DONE move seen so far."""
+        board = [[None for _ in range(3)] for _ in range(3)]
+        for who, r, c in self.link.moves:
+            board[r][c] = MARKS[who]
+        return board
+
     def _start_move(self):
-        if not self.cells:
+        if self.USE_MINIMAX:
+            self.cell = choose_move(self._board_from_moves(), MARKS[self.link.me],
+                                    mistake_rate=self.MISTAKE_RATE[self.link.me])
+            if self.cell is None:
+                print("[turn_test] board is full, nothing to play")
+                return
+        elif not self.cells:
             # This should only be reachable if both scripted lists are exhausted
             # before board state was detected as full.
             print("[turn_test] no scripted moves left")
             return
-        self.cell = self.cells.pop(0)
+        else:
+            self.cell = self.cells.pop(0)
         self.waypoints = self._mark_waypoints(*self.cell)
         self.idx = 0
         self.goal_q = None

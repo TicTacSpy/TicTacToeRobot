@@ -1,5 +1,7 @@
 """Small tic-tac-toe board helpers used by the turn-taking demo."""
 
+import random
+
 
 def winner(board):
     """Return "X", "O", "draw", or None for an unresolved 3x3 board."""
@@ -18,3 +20,61 @@ def winner(board):
     if all(board[row][col] is not None for row in range(3) for col in range(3)):
         return "draw"
     return None
+
+
+def free_cells(board):
+    """Return every (r, c) whose cell is still empty."""
+    return [(r, c) for r in range(3) for c in range(3) if board[r][c] is None]
+
+
+def minimax(board, turn, me):
+    """Score this board for `me`, if `turn` moves next and both sides play perfectly."""
+    # 1. Stop: the game is over, so score it.
+    result = winner(board)
+    if result == me:
+        return 1
+    if result == "draw":
+        return 0
+    if result is not None:      # the opponent won
+        return -1
+
+    # 2. Not over: try every free cell.
+    other = "O" if turn == "X" else "X"
+    scores = []
+    for r, c in free_cells(board):
+        board[r][c] = turn                          # pretend to play here
+        scores.append(minimax(board, other, me))    # opponent moves next
+        board[r][c] = None                          # undo
+
+    # 3. I take the best score; the opponent takes the worst one for me.
+    return max(scores) if turn == me else min(scores)
+
+
+def choose_move(board, me, mistake_rate=0.0):
+    """Return the (r, c) with the best minimax score for `me`.
+
+    mistake_rate: chance (0..1) of playing a random free cell instead,
+    so a game between two robots does not always end in a draw.
+    """
+    if random.random() < mistake_rate:
+        cells = free_cells(board)
+        return random.choice(cells) if cells else None
+
+    other = "O" if me == "X" else "X"
+
+    # Win right away if possible (minimax alone treats a slow win the same).
+    for r, c in free_cells(board):
+        board[r][c] = me
+        won = winner(board) == me
+        board[r][c] = None
+        if won:
+            return (r, c)
+
+    best_score, best_cell = None, None
+    for r, c in free_cells(board):
+        board[r][c] = me
+        score = minimax(board, other, me)
+        board[r][c] = None
+        if best_score is None or score > best_score:
+            best_score, best_cell = score, (r, c)
+    return best_cell
