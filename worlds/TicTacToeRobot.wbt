@@ -290,10 +290,9 @@ DEF BOARD TicTacToeBoard {
   size 0.24
 }
 # W8 pen pickup: one PenHolder (protos/PenHolder.proto) with a PhysicalPen
-# (protos/PhysicalPen.proto) per arm, mirrored about the board's middle line:
-# each at its robot's base frame (0.40, -0.30) for A and (0.40, +0.30) for B,
-# 30 cm to the +x side of the board. The pen stands on the holder floor
-# (10 mm up); it starts 1 mm above it and settles.
+# (protos/PhysicalPen.proto) per arm. B is positioned on the matching lateral
+# side of its base as A, and just beyond the largest board's edge.
+# The pen stands on the holder floor (10 mm up); it starts 1 mm above it and settles.
 DEF PEN_HOLDER_A PenHolder {
   translation 0.3 2.6 0.7
   name "pen_holder_A"
@@ -305,11 +304,11 @@ DEF PEN_A PhysicalPen {
   inkColor 1 0 0
 }
 DEF PEN_HOLDER_B PenHolder {
-  translation 0.3 2.9 0.7
+  translation -0.3 3.05 0.7
   name "pen_holder_B"
 }
 DEF PEN_B PhysicalPen {
-  translation 0.3 2.9 0.7095
+  translation -0.3 3.05 0.7095
   name "pen_B"
   color 0 0 0.8
   inkColor 0 0 1

@@ -47,7 +47,7 @@ The two arms face each other across a 0.24 m board centred at world (-0.1, 2.75,
 | Table | `Table` | centre (0, 2.75), 1.4 m along world y | Centred on the board; both bases stand 15 cm inside the edge (B used to hang off it) |
 | Light | `DEF LIGHT DirectionalLight` | direction (0, 0, -1) | `intensity 3`, no shadows; the variable of Experiment 2 |
 | Background | `DEF BACKGROUND TexturedBackground` | — | `luminosity 0.3`, **fixed** (see Gotchas) |
-| Pen holders | `DEF PEN_HOLDER_A` / `PEN_HOLDER_B` (`PenHolder` PROTO) | (0.30, 2.60, 0.70) / (0.30, 2.90, 0.70) | Base frame (0.40, -0.30) for A and (0.40, +0.30) for B: mirrored, 0.5 m from each base, 30 cm apart. Static cup, 10 mm floor, 14 mm inside |
+| Pen holders | `DEF PEN_HOLDER_A` / `PEN_HOLDER_B` (`PenHolder` PROTO) | (0.30, 2.60, 0.70) / (-0.30, 3.05, 0.70) | Base frame (0.40, -0.30) for A and (0.25, -0.30) for B: matching lateral pickup side; B clears the 0.5 m board edge. Static cup, 10 mm floor, 14 mm inside |
 | Pens | `DEF PEN_A` (red) / `PEN_B` (blue) (`PhysicalPen` PROTO) | standing in the holders | Each pen is its own small `Robot` with a `Pen` device (a Pen only draws for the robot it belongs to), ink always on (controller `pen_ink`), 20 g, `contactMaterial "pen"` (friction 1.5 with the gripper pads, set in `WorldInfo`). Origin = tip. **No pen in the toolSlot any more** |
 | Wrist camera | device `"wrist_camera"` | toolSlot (-0.05, 0, 0) | 640x480, 60 deg FOV, looks along the tool axis |
 | Radio | devices `"emitter"`, `"receiver"` | in toolSlot | Channel 1, infinite range |

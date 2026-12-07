@@ -20,7 +20,10 @@ from controllers.ur5e_controller.experiment.pen_test import (  # noqa: E402
 from controllers.ur5e_controller.experiment.turn_test import TurnTest  # noqa: E402
 from controllers.ur5e_controller.robotics_functions import view_pose  # noqa: E402
 from controllers.ur5e_controller.robotics_functions.pen_pickup import (  # noqa: E402
-    GRASP_OFFSET, PenPickup, PickupFirst,
+    CLOSE_TICKS,
+    GRASP_OFFSET,
+    PenPickup,
+    PickupFirst,
 )
 
 HELD_TIP = np.array([0.0, 0.0, -0.2025])      # tip in the flange frame once grasped
@@ -80,6 +83,26 @@ class PenPickupTest(unittest.TestCase):
         self.assertTrue(pickup.finished)
         self.assertTrue(pickup.closed)                     # still holding the pen
         np.testing.assert_allclose(pickup.tip_offset, HELD_TIP, atol=1e-6)
+
+    def test_blue_pickup_uses_the_shared_pickup_motion(self):
+        pickup = PenPickup.__new__(PenPickup)
+        pickup.robot_name = "UR5e_B"
+        pickup.tag = "pen_pickup"
+        pickup.pen = SimpleNamespace(getPosition=lambda: [-0.3, 3.05, 0.7095])
+
+        steps = pickup.pickup_steps()
+        self.assertEqual(
+            [step[0] for step in steps],
+            ["grip", "move", "move", "move", "grip", "report",
+             "move", "report", "move", "measure"],
+        )
+        self.assertEqual(steps[4], ("grip", True, CLOSE_TICKS))
+        self.assertEqual(steps[3][2], 0.5)
+        self.assertEqual(steps[6][2], 0.5)
+        np.testing.assert_allclose(
+            frames.base_to_world(pickup.holder_tip, "UR5e_B"),
+            [-0.3, 3.05, 0.7095],
+        )
 
 
 class PickupFirstTest(unittest.TestCase):
