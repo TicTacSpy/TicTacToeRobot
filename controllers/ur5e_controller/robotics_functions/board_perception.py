@@ -3,9 +3,12 @@
 improve (V1-V3); the interface stays perceive_board(img_bgr, robot_name).
 
 Method:
-    1. The grid is at known pixels at the view pose (view_pose.grid_lines_px,
-       scaled for the board size). Cut each cell along the lines, leaving a
-       CELL_MARGIN band inside so the black grid lines are not counted.
+    1. Find the cells. With a detection from board_detection.detect_board
+       (edge detection), warp the board's 4 detected corners to a WARP_PX
+       square and cut it in thirds; otherwise use the grid's expected pixels
+       at the view pose (view_pose.grid_lines_px, scaled for the board
+       size). Each cell keeps a CELL_MARGIN band inside, so the black grid
+       lines are not counted.
     2. In each cell count red ink pixels (A's X) and blue ink pixels (B's O)
        with HSV thresholds (red wraps around H = 0).
     3. A cell holds a mark if its ink fraction is at least MIN_INK_FRACTION;
@@ -24,6 +27,7 @@ import numpy as np
 from controllers.ur5e_controller.robotics_functions.view_pose import grid_lines_px
 
 CELL_MARGIN = 0.15        # fraction of a cell skipped on each side (grid lines are ~4 px)
+WARP_PX = 300             # side of the straightened board image
 MIN_INK_FRACTION = 0.02   # a 3 cm test dash is ~4 %, an X or O ~10 %
 SATURATION_MIN = 100
 VALUE_MIN = 50
@@ -39,11 +43,18 @@ def ink_masks(bgr):
     return red, blue
 
 
-def cell_ink(img_bgr, board_size=0.24):
+def cell_ink(img_bgr, board_size=0.24, detection=None):
     """Red and blue ink fractions per IMAGE cell: two 3x3 arrays, row 0 at
-    the top of the image, col 0 on the left."""
+    the top of the image, col 0 on the left. detection: optional result of
+    board_detection.detect_board (then the board is straightened first)."""
+    if detection is not None:
+        square = np.float32([[0, 0], [WARP_PX, 0], [WARP_PX, WARP_PX], [0, WARP_PX]])
+        M = cv2.getPerspectiveTransform(np.float32(detection["corners_px"]), square)
+        img_bgr = cv2.warpPerspective(img_bgr, M, (WARP_PX, WARP_PX))
+        xs = ys = [WARP_PX * k / 3 for k in range(4)]
+    else:
+        xs, ys = grid_lines_px(board_size)
     red, blue = ink_masks(img_bgr)
-    xs, ys = grid_lines_px(board_size)
     red_f, blue_f = np.zeros((3, 3)), np.zeros((3, 3))
     for i in range(3):
         for j in range(3):
@@ -57,9 +68,10 @@ def cell_ink(img_bgr, board_size=0.24):
     return red_f, blue_f
 
 
-def perceive_board(img_bgr, robot_name, board_size=0.24):
-    """3x3 board in the shared convention: 'X' (red), 'O' (blue) or None."""
-    red_f, blue_f = cell_ink(img_bgr, board_size)
+def perceive_board(img_bgr, robot_name, board_size=0.24, detection=None):
+    """3x3 board in the shared convention: 'X' (red), 'O' (blue) or None.
+    detection: optional board_detection.detect_board result (preferred)."""
+    red_f, blue_f = cell_ink(img_bgr, board_size, detection)
     flip = robot_name.endswith("B")
     board = [[None] * 3 for _ in range(3)]
     for i in range(3):

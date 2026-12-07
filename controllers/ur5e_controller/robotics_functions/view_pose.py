@@ -20,6 +20,12 @@ VIEW_HEIGHT = 0.25       # pen-tip height above the board at the view pose (came
 VIEW_SHIFT = 0.08
 VIEW_TIP_OFFSET = np.array([0.014, 0.0006, -0.1775])   # flange frame, the old fixed pen
 
+# Where the board is expected (world frame, from the world design). The view
+# pose aims here; the camera then measures the real centre, size and yaw
+# (board_detection.py). It must only be close enough for the board to be in
+# view: about +-10 cm for the 0.24 m board.
+NOMINAL_BOARD = {"center": np.array([-0.1, 2.75, 0.701]), "size": 0.24, "yaw": 0.0}
+
 # Grid in the image at the view pose, measured in Webots on a 0.24 m board
 # (640x480): vertical lines at x = 109, 212, 316, 417 px, horizontal lines at
 # y = 86, 189, 293, 395 px, the same for A and B within 1 px. The camera is

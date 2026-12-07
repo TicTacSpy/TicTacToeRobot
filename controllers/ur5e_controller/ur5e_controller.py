@@ -164,6 +164,7 @@ if pen_node is None:
 board_node = robot.getFromDef("BOARD")
 
 from controllers.ur5e_controller.experiment.lighting import Lighting
+from controllers.ur5e_controller.robotics_functions.view_pose import NOMINAL_BOARD
 from controllers.ur5e_controller.experiment.world_parameters import (
     load_test_world_parameters,
 )
@@ -286,9 +287,12 @@ if robot.step(timestep) != -1:
     board_center = None
     if board_node is not None:
         b = frames.board()
-        board_center = world_to_base(b["center"])
-        print(f"[board] center (base frame) = {np.round(board_center, 4)} | "
-              f"size = {b['size']:.3f} m | cell = {frames.cell_size():.3f} m")
+        print(f"[board] TRUE (Supervisor, for error only): center (base frame) = "
+              f"{np.round(world_to_base(b['center']), 4)} | size = {b['size']:.3f} m | "
+              f"cell = {frames.cell_size():.3f} m")
+        # The robot itself only knows the nominal board (where the world
+        # design puts it); the camera measures the real one during the game.
+        board_center = world_to_base(NOMINAL_BOARD["center"])
 
     # Board centre for the behaviour. The pen tip offset is measured later,
     # in the hand, right after the pickup (PenPickup "measure" step).
@@ -298,7 +302,7 @@ if robot.step(timestep) != -1:
     # Turn the drawing / viewing heading to the board edges, so the wrist
     # camera sees the board square to the image (DEVLOG Step 16p).
     if hasattr(rpwv, "align_to_board") and board_node is not None:
-        turned = rpwv.align_to_board(frames.board_yaw_base(ROBOT_NAME))
+        turned = rpwv.align_to_board(frames.board_yaw_base(ROBOT_NAME, board=NOMINAL_BOARD))
         print(f"[pen] heading aligned to the board edges (turned {turned:+.1f} deg)")
 
 last_pen_down = False
