@@ -1,0 +1,86 @@
+#VRML_SIM R2025a utf8
+# Pen holder (W8): a static cup that keeps one PhysicalPen standing upright.
+# A 10 mm floor (a 4 mm floor let the pen sink in) and four walls, 14 mm
+# inside for the 10 mm pen, 40 mm high in total. The origin is the bottom
+# centre; the pen stands on the floor top, 10 mm up. No physics: it does
+# not move.
+
+PROTO PenHolder [
+  field SFVec3f    translation 0 0 0
+  field SFRotation rotation    0 0 1 0
+  field SFString   name        "pen holder"
+  field SFColor    color       0.3 0.3 0.3
+]
+{
+  Solid {
+    translation IS translation
+    rotation IS rotation
+    name IS name
+    children [
+      DEF HOLDER_SHAPE Group {
+        children [
+          Pose {
+            translation 0 0 0.005
+            children [
+              Shape {
+                appearance DEF HOLDER_LOOK PBRAppearance {
+                  baseColor IS color
+                  roughness 0.6
+                  metalness 0
+                }
+                geometry Box {
+                  size 0.03 0.03 0.01
+                }
+              }
+            ]
+          }
+          Pose {
+            translation 0.009 0 0.025
+            children [
+              Shape {
+                appearance USE HOLDER_LOOK
+                geometry Box {
+                  size 0.004 0.022 0.03
+                }
+              }
+            ]
+          }
+          Pose {
+            translation -0.009 0 0.025
+            children [
+              Shape {
+                appearance USE HOLDER_LOOK
+                geometry Box {
+                  size 0.004 0.022 0.03
+                }
+              }
+            ]
+          }
+          Pose {
+            translation 0 0.009 0.025
+            children [
+              Shape {
+                appearance USE HOLDER_LOOK
+                geometry Box {
+                  size 0.014 0.004 0.03
+                }
+              }
+            ]
+          }
+          Pose {
+            translation 0 -0.009 0.025
+            children [
+              Shape {
+                appearance USE HOLDER_LOOK
+                geometry Box {
+                  size 0.014 0.004 0.03
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+    boundingObject USE HOLDER_SHAPE
+  }
+}

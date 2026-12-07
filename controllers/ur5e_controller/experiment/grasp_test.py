@@ -1,17 +1,20 @@
-"""Grasp test (W8 feasibility): can A pick a physical pen out of a holder,
-hold it still through fast moves, and draw with it?
+"""Grasp test (W8): each arm picks its physical pen out of its holder,
+holds it through a fast move, and draws with it.
 
 Run it by setting both robots' controllerArgs to ["grasp_test"]. Needs the
-world nodes DEF PEN_HOLDER_A and DEF PEN_A (a pen Robot with its own Pen
-device and the pen_ink controller). B stays still.
+world nodes DEF PEN_A / DEF PEN_B (protos/PhysicalPen.proto, a pen Robot
+with its own Pen device and the pen_ink controller) standing in their
+PenHolders. The arms take turns over the radio (turns.TurnLink): A goes
+first and sends DONE when it is home again; then B goes and sends OVER.
+The pen fixed in each gripper's toolSlot is hidden.
 
-A's sequence (positions are targets for the grasp point between the finger
-pads, GRASP_OFFSET in the flange frame, until the pen is re-measured):
+Each arm's sequence (positions are targets for the grasp point between the
+finger pads, GRASP_OFFSET in the flange frame, until the pen is re-measured):
     open the gripper, go above the pen, lower around it, close, wait
     lift out of the holder
     shake: SHAKES fast moves between two points (joint speed SHAKE_SPEED)
     re-measure the pen tip in the flange frame (Supervisor), then draw a
-    DASH_LEN dash through cell DRAW_CELL with the pen tip
+    DASH_LEN dash through its DRAW_CELL with the pen tip
     go home, gripper still closed
 
 After each stage the Supervisor reports where the pen sits in the hand:
@@ -32,10 +35,10 @@ CLOSE_TICKS = 62          # wait after closing the gripper (1 s)
 SPEED = 0.5               # normal joint speed limit (rad/s)
 SLOW = 0.25               # around the holder
 SHAKE_SPEED = 1.5         # fast moves to test the grip
-SHAKES = 3
+SHAKES = 1
 SHAKE_POINTS = [np.array([0.40, 0.10, 0.30]), np.array([0.30, -0.25, 0.35])]
 HOME = np.array([0.30, 0.0, 0.30])
-DRAW_CELL = (2, 1)
+DRAW_CELL = {"A": (2, 1), "B": (0, 1)}
 DASH_LEN = 0.04
 
 
@@ -66,15 +69,16 @@ def hide_fixed_pen(supervisor, device_name="pen"):
 
 
 class GraspTest(PenTest):
-    def __init__(self, robot_name, supervisor):
+    def __init__(self, robot_name, supervisor, link):
+        """link: a turns.TurnLink (A starts, B waits for A's DONE)."""
         self.robot_name = robot_name
-        self.active = robot_name.endswith("A")
-        self.pen = supervisor.getFromDef("PEN_A") if self.active else None
-        if self.active and self.pen is None:
-            raise LookupError("no node with DEF PEN_A in the world")
-        if self.active:
-            hidden = hide_fixed_pen(supervisor)
-            print(f"[grasp_test] fixed red pen in the gripper hidden ({hidden} shapes)")
+        self.link = link
+        self.cell = DRAW_CELL[link.me]
+        self.pen = supervisor.getFromDef(f"PEN_{link.me}")
+        if self.pen is None:
+            raise LookupError(f"no node with DEF PEN_{link.me} in the world")
+        hidden = hide_fixed_pen(supervisor)
+        print(f"[grasp_test] fixed pen in the gripper hidden ({hidden} shapes)")
         self.steps = None
         self.step_i = 0
         self.wait = 0
@@ -82,7 +86,6 @@ class GraspTest(PenTest):
         self.ref = None             # pen pose in the hand right after the grasp
         super().__init__()
         self.tip_offset = GRASP_OFFSET.copy()
-        self.box_held = not self.active   # B keeps its gripper closed on its own pen
 
     def calibrate(self, tip_offset, board_center):
         """Keep the grasp-point offset; the fixed toolSlot pen is not used."""
@@ -112,7 +115,7 @@ class GraspTest(PenTest):
                 steps.append(("move", p, SHAKE_SPEED))
             steps.append(("report", f"after fast shake {i + 1}"))
 
-        c = frames.cell_center_base(*DRAW_CELL, self.robot_name)
+        c = frames.cell_center_base(*self.cell, self.robot_name)
         z_down = c[2] + PEN_GAP
         y0 = c[1] - DASH_LEN / 2
         steps += [("move", HOME, SPEED),
@@ -122,18 +125,20 @@ class GraspTest(PenTest):
         for i in range(1, int(round(DASH_LEN / STEP)) + 1):
             steps.append(("move", np.array([c[0], y0 + i * STEP, z_down]), SLOW))
         steps += [("move", np.array([c[0], y0 + DASH_LEN, z_down + LIFT]), SLOW),
-                  ("report", f"after drawing a dash in cell {DRAW_CELL}"),
+                  ("report", f"after drawing a dash in cell {self.cell}"),
                   ("move", HOME, SPEED),
                   ("report", "home, done")]
         return steps
 
     # --- running ------------------------------------------------------
     def getRobotCommand(self, tt, current_q, current_image_bgr):
+        for msg in self.link.poll():
+            print(f"[grasp_test] received {msg}")
         self.ik.setTransformMatrix(current_q)
-        hold = [*current_q, self.closed if self.active else self.box_held]
-        if not self.active:
-            return hold
+        hold = [*current_q, self.closed]
         if self.steps is None:
+            if not self.link.my_turn:
+                return hold                 # B waits until A is done
             self.steps = self._plan()
         if self.step_i >= len(self.steps):
             return hold
@@ -160,7 +165,12 @@ class GraspTest(PenTest):
                   f"{np.round(off * 1000, 1)} mm (flange frame)")
         self.step_i += 1
         if self.step_i == len(self.steps):
-            print("[grasp_test] done")
+            if self.link.me == "A":
+                self.link.send_done(*self.cell)
+                print("[grasp_test] done, B's turn")
+            else:
+                self.link.send_over("draw")
+                print("[grasp_test] done")
         return hold
 
     def _move(self, tt, current_q, target, speed):

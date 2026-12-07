@@ -11,6 +11,8 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/devices/robotiq/protos/Robotiq2f85Gripper.proto"
 EXTERNPROTO "../protos/UR5e.proto"
 EXTERNPROTO "../protos/TicTacToeBoard.proto"
+EXTERNPROTO "../protos/PenHolder.proto"
+EXTERNPROTO "../protos/PhysicalPen.proto"
 
 WorldInfo {
   info [
@@ -401,146 +403,30 @@ DEF BOARD TicTacToeBoard {
   translation -0.1 2.75 0.701
   size 0.24
 }
-# W8 grasp test (grasp_test.py): a pen holder 30 cm to the side of the
-# board, at A's base frame (0.40, -0.30), with a physical pen standing in it.
-# The holder is static (no physics): a floor and four walls, 14 mm inside
-# for the 10 mm pen, 39 mm high.
-DEF PEN_HOLDER_A Solid {
+# W8 pen pickup: one PenHolder (protos/PenHolder.proto) with a PhysicalPen
+# (protos/PhysicalPen.proto) per arm, mirrored about the board's middle line:
+# each at its robot's base frame (0.40, -0.30) for A and (0.40, +0.30) for B,
+# 30 cm to the +x side of the board. The pen stands on the holder floor
+# (10 mm up); it starts 1 mm above it and settles.
+DEF PEN_HOLDER_A PenHolder {
   translation 0.3 2.6 0.7
-  children [
-    DEF HOLDER_SHAPE Group {
-      children [
-        Pose {
-          translation 0 0 0.002
-          children [
-            Shape {
-              appearance DEF HOLDER_LOOK PBRAppearance {
-                baseColor 0.3 0.3 0.3
-                roughness 0.6
-                metalness 0
-              }
-              geometry Box {
-                size 0.03 0.03 0.004
-              }
-            }
-          ]
-        }
-        Pose {
-          translation 0.009 0 0.0215
-          children [
-            Shape {
-              appearance USE HOLDER_LOOK
-              geometry Box {
-                size 0.004 0.022 0.035
-              }
-            }
-          ]
-        }
-        Pose {
-          translation -0.009 0 0.0215
-          children [
-            Shape {
-              appearance USE HOLDER_LOOK
-              geometry Box {
-                size 0.004 0.022 0.035
-              }
-            }
-          ]
-        }
-        Pose {
-          translation 0 0.009 0.0215
-          children [
-            Shape {
-              appearance USE HOLDER_LOOK
-              geometry Box {
-                size 0.014 0.004 0.035
-              }
-            }
-          ]
-        }
-        Pose {
-          translation 0 -0.009 0.0215
-          children [
-            Shape {
-              appearance USE HOLDER_LOOK
-              geometry Box {
-                size 0.014 0.004 0.035
-              }
-            }
-          ]
-        }
-      ]
-    }
-  ]
   name "pen_holder_A"
-  boundingObject USE HOLDER_SHAPE
 }
-# The physical pen: its own small Robot, because Webots only draws ink from
-# a Pen device of a robot. Its controller (pen_ink) turns the ink on once;
-# a Pen only leaves ink within maxDistance (1 cm) of a surface, so it draws
-# only when the arm lowers it to the board. Origin = pen tip, writing along
-# -z, standing tip-down in the holder. Green, so it is easy to tell apart
-# from the red pen fixed in A's gripper.
-DEF PEN_A Robot {
-  translation 0.3 2.6 0.707
-  children [
-    Pen {
-      name "pen"
-      inkColor 0 0.6 0
-      inkDensity 1
-      leadSize 0.005
-      maxDistance 0.01
-      write FALSE
-    }
-    Pose {
-      translation 0 0 0.0075
-      rotation 1 0 0 3.141593
-      children [
-        Shape {
-          appearance DEF PEN_LOOK PBRAppearance {
-            baseColor 0 0.6 0
-            roughness 0.5
-            metalness 0
-          }
-          geometry Cone {
-            bottomRadius 0.005
-            height 0.015
-          }
-        }
-      ]
-    }
-    Pose {
-      translation 0 0 0.055
-      children [
-        Shape {
-          appearance USE PEN_LOOK
-          geometry Cylinder {
-            height 0.08
-            radius 0.005
-          }
-        }
-      ]
-    }
-  ]
+DEF PEN_A PhysicalPen {
+  translation 0.3 2.6 0.7095
   name "pen_A"
-  contactMaterial "pen"
-  boundingObject Pose {
-    translation 0 0 0.0485
-    children [
-      Cylinder {
-        height 0.093
-        radius 0.005
-      }
-    ]
-  }
-  physics Physics {
-    density -1
-    mass 0.02
-    centerOfMass [
-      0 0 0.05
-    ]
-  }
-  controller "pen_ink"
+  color 0.8 0 0
+  inkColor 1 0 0
+}
+DEF PEN_HOLDER_B PenHolder {
+  translation 0.3 2.9 0.7
+  name "pen_holder_B"
+}
+DEF PEN_B PhysicalPen {
+  translation 0.3 2.9 0.7095
+  name "pen_B"
+  color 0 0 0.8
+  inkColor 0 0 1
 }
 Pose {
   translation 0.1 2.75 -0.27
