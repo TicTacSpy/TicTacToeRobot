@@ -81,6 +81,7 @@ UR5e {
   controller "ur5e_controller"
   controllerArgs [
     "turn_test"
+    "x_wins"
   ]
   supervisor TRUE
   toolSlot [
@@ -178,6 +179,7 @@ UR5e {
   controller "ur5e_controller"
   controllerArgs [
     "turn_test"
+    "x_wins"
   ]
   supervisor TRUE
   toolSlot [

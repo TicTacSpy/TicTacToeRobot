@@ -96,6 +96,44 @@ class PickupFirstTest(unittest.TestCase):
         self.assertIs(wrapper.done, behaviour.done)        # attributes pass through
 
 
+class FakeLink:
+    def __init__(self, me, result):
+        self.me, self.result = me, result
+
+
+class FakeGame(PenTest):
+    """A behaviour whose game is already over."""
+    def __init__(self, me, result):
+        super().__init__()
+        self.state = "OVER"
+        self.link = FakeLink(me, result)
+
+
+class EndingTest(unittest.TestCase):
+    def play(self, result):
+        pen = FakePen()
+        pickup = PenPickup("UR5e_A", FakeSupervisor(pen))
+        pen.pickup = pickup
+        wrapper = PickupFirst(pickup, FakeGame("A", result))
+        wrapper.calibrate(None, frames.world_to_base(frames.board()["center"], "UR5e_A"))
+        run(wrapper, 6000)
+        return wrapper, pickup
+
+    def test_winner_raises_then_puts_back(self):
+        wrapper, pickup = self.play("X")               # A plays X
+        self.assertTrue(wrapper.ending and pickup.finished)
+        kinds = [s[0] for s in pickup.steps]
+        self.assertIn("hold", kinds)                   # the raised arm
+        self.assertFalse(pickup.closed)                # gripper open: pen released
+
+    def test_loser_and_draw_only_put_back(self):
+        for result in ("O", "draw"):
+            wrapper, pickup = self.play(result)
+            self.assertTrue(wrapper.ending and pickup.finished)
+            self.assertNotIn("hold", [s[0] for s in pickup.steps])
+            self.assertFalse(pickup.closed)
+
+
 class ViewTipTest(unittest.TestCase):
     def test_camera_stays_put_with_any_pen(self):
         """_view_tip() moves the target by the tip offset change, so the

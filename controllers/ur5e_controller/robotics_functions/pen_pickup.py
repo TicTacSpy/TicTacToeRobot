@@ -13,19 +13,29 @@ in the hand, also through fast moves (DEVLOG Steps 20-21).
                  on it.
     PickupFirst  wraps any drawing behaviour (PenTest, TurnTest, LightTest,
                  ViewTest): runs the pickup, then calibrates the behaviour
-                 with the measured tip offset and hands over to it. The
-                 behaviour itself is not changed.
+                 with the measured tip offset and hands over to it. When the
+                 game is over (behaviour.state == "OVER"), the winner raises
+                 its arm, then both arms put their pens back. The behaviour
+                 itself is not changed.
 
 Pickup steps (positions are targets for the grasp point between the finger
 pads, GRASP_OFFSET in the flange frame):
     open the gripper, go to HOME, above the pen, lower around it (slowly),
     close and wait, lift out of the holder, go to HOME,
     measure the pen tip in the flange frame (Supervisor) -> tip_offset
+
+Put-back steps (pen-tip targets, with the measured tip_offset):
+    go to HOME, above the holder, lower slowly until the tip is PUT_GAP
+    above where it was picked up, open the gripper and wait (the pen drops
+    onto the holder floor), lift, go to HOME.
+Winner (before the put-back): from HOME straight up to RAISE, hold
+RAISE_TICKS, back to HOME.
 """
 
 import numpy as np
 
 import frames
+from turns import MARKS
 from controllers.ur5e_controller.experiment.pen_test import PenTest
 
 GRASP_OFFSET = np.array([0.0, 0.0, -0.14])  # finger grasp point, flange frame (toolSlot (0, 0.14, 0))
@@ -35,6 +45,10 @@ CLOSE_TICKS = 62          # wait after closing the gripper (1 s)
 SPEED = 0.5               # normal joint speed limit (rad/s)
 SLOW = 0.25               # around the holder
 HOME = np.array([0.30, 0.0, 0.30])   # grasp-point home, base frame
+PUT_GAP = 0.003           # release the pen with its tip this far above the pick-up height
+OPEN_TICKS = 62           # wait after opening the gripper (1 s): the pen settles
+RAISE = np.array([0.30, 0.0, 0.50])  # winner raises the pen tip to here, base frame
+RAISE_TICKS = 94          # hold the raised arm (1.5 s)
 
 
 class PenPickup(PenTest):
@@ -50,6 +64,8 @@ class PenPickup(PenTest):
         self.wait = 0
         self.closed = False
         self.finished = False
+        self.phase = "pickup"
+        self.holder_tip = None      # pen tip in the holder (base frame), set by pickup_steps()
         self.ref = None             # pen pose in the hand right after the grasp
         super().__init__()
         self.tip_offset = GRASP_OFFSET.copy()
@@ -64,6 +80,7 @@ class PenPickup(PenTest):
     # --- plan ---------------------------------------------------------
     def pickup_steps(self):
         tip = frames.world_to_base(self.pen.getPosition(), self.robot_name)
+        self.holder_tip = tip
         grasp = tip + np.array([0.0, 0.0, GRASP_ABOVE_TIP])
         above = grasp + np.array([0.0, 0.0, APPROACH])
         print(f"[{self.tag}] pen tip in the holder (base frame) = {np.round(tip, 4)}")
@@ -78,12 +95,41 @@ class PenPickup(PenTest):
                 ("move", HOME, SPEED),
                 ("measure",)]
 
+    def put_back_steps(self):
+        """Pen-tip targets: put the pen back where it was picked up."""
+        release = self.holder_tip + np.array([0.0, 0.0, PUT_GAP])
+        above = release + np.array([0.0, 0.0, APPROACH])
+        return [("move", HOME, SPEED),
+                ("move", above, SPEED),
+                ("move", release, SLOW),
+                ("grip", False, OPEN_TICKS),
+                ("report_holder", "pen back in the holder"),
+                ("move", above, SLOW),
+                ("move", HOME, SPEED)]
+
+    def raise_steps(self):
+        """The winner lifts its arm straight up above HOME and holds it."""
+        return [("move", HOME, SPEED),
+                ("move", RAISE, SPEED),
+                ("hold", RAISE_TICKS),
+                ("move", HOME, SPEED)]
+
+    def start(self, steps, phase):
+        """Run another list of steps (after the pickup finished)."""
+        self.steps = list(steps)
+        self.step_i = 0
+        self.wait = 0
+        self.goal_q = None
+        self.settle_start = None
+        self.finished = False
+        self.phase = phase
+
     def _plan(self):
         return self.pickup_steps()
 
     def _on_steps_done(self):
         self.finished = True
-        print(f"[{self.tag}] pen picked up")
+        print(f"[{self.tag}] {self.phase} done")
 
     # --- running ------------------------------------------------------
     def getRobotCommand(self, tt, current_q, current_image_bgr):
@@ -98,17 +144,23 @@ class PenPickup(PenTest):
         kind = step[0]
         if kind == "move":
             return self._move(tt, current_q, step[1], step[2])
-        if kind == "grip":
+        if kind in ("grip", "hold"):
             if self.wait == 0:
-                self.closed = step[1]
-                self.wait = step[2]
-                print(f"[{self.tag}] gripper {'closing' if self.closed else 'opening'}")
+                if kind == "grip":
+                    self.closed = step[1]
+                    print(f"[{self.tag}] gripper {'closing' if self.closed else 'opening'}")
+                self.wait = step[-1]
             self.wait -= 1
             if self.wait == 0:
                 self.step_i += 1
-            return hold
+            return [*current_q, self.closed]
         if kind == "report":
             self._report(step[1], current_q)
+        elif kind == "report_holder":
+            now = frames.world_to_base(self.pen.getPosition(), self.robot_name)
+            moved = 1000 * (now - self.holder_tip)
+            print(f"[{self.tag}] {step[1]}: tip moved {np.round(moved, 1)} mm "
+                  f"from where it was picked up")
         elif kind == "measure":
             self.tip_offset, tilt = self._pen_in_hand(current_q)
             print(f"[{self.tag}] pen tip measured in the hand: tip offset "
@@ -137,6 +189,8 @@ class PenPickup(PenTest):
             self.settle_start = None
             self.goal_q = None
             self.step_i += 1
+            if self.step_i == len(self.steps):
+                self._on_steps_done()
         return list(cmd)
 
     # --- where is the pen in the hand? -------------------------------
@@ -176,6 +230,7 @@ class PickupFirst:
         self.board_center = None
         self.measured_q = None
         self.handed_over = False
+        self.ending = False
 
     def calibrate(self, tip_offset, board_center):
         """Only the board centre is used; the tip offset comes from the pickup."""
@@ -198,7 +253,25 @@ class PickupFirst:
             self.handed_over = True
             print(f"[pen] calibrated tip offset (flange frame) = "
                   f"{np.round(self.pickup.tip_offset, 4)}, measured in the hand")
+        if not self.ending and self._game_over():
+            self._start_ending()
+        if self.ending:
+            return self.pickup.getRobotCommand(tt, current_q, current_image_bgr)
         return self.behaviour.getRobotCommand(tt, current_q, current_image_bgr)
+
+    def _game_over(self):
+        return (getattr(self.behaviour, "state", None) == "OVER"
+                and getattr(self.behaviour, "link", None) is not None)
+
+    def _start_ending(self):
+        link = self.behaviour.link
+        won = MARKS[link.me] == link.result
+        steps = (self.pickup.raise_steps() if won else []) + self.pickup.put_back_steps()
+        self.pickup.start(steps, "raise arm and put the pen back" if won else "put the pen back")
+        self.ending = True
+        print(f"[pen] game over ({link.result}): "
+              + ("I won, raising my arm, then " if won else "")
+              + "putting the pen back in the holder")
 
     def __getattr__(self, name):
         # Only called for attributes not found on the wrapper itself.

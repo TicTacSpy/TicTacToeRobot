@@ -228,7 +228,13 @@ if MODE == "pen_test":
     rpwv = PenTest()
 elif MODE == "turn_test":
     from turns import TurnLink
+    from controllers.ur5e_controller.experiment import turn_test
     from controllers.ur5e_controller.experiment.turn_test import TurnTest
+    # controllerArgs ["turn_test", "x_wins"]: a short scripted game that A (X)
+    # wins with the bottom row, to see the end-of-game behaviour.
+    if len(sys.argv) > 2 and sys.argv[2] == "x_wins":
+        turn_test.TEST_CELLS = {"A": [(2, 0), (2, 1), (2, 2)], "B": [(0, 0), (0, 1)]}
+        print("[turn_test] scripted game: X wins with row 2")
     link = TurnLink(robot, ROBOT_NAME[-1], timestep)   # "UR5e_A" -> "A"
     rpwv = TurnTest(ROBOT_NAME, link)
 elif MODE == "light_test":
