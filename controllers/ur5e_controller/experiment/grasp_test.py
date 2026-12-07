@@ -39,6 +39,32 @@ DRAW_CELL = (2, 1)
 DASH_LEN = 0.04
 
 
+def hide_fixed_pen(supervisor, device_name="pen"):
+    """Make the pen fixed in the toolSlot invisible (transparency 1 on every
+    PBRAppearance under its Pen node), so it does not cover the grasped pen
+    in the view or the wrist camera. Appearance fields are base-node fields:
+    changing them regenerates nothing and keeps the ink. Returns the number
+    of shapes hidden."""
+    device = supervisor.getDevice(device_name)
+    node = supervisor.getFromDevice(device._tag) if device else None
+    if node is None:
+        return 0
+    count = 0
+    todo = [node]
+    while todo:
+        n = todo.pop()
+        children = n.getField("children")
+        if children is not None:
+            todo += [children.getMFNode(i) for i in range(children.getCount())]
+        appearance = n.getField("appearance")
+        if appearance is not None and appearance.getSFNode() is not None:
+            transparency = appearance.getSFNode().getField("transparency")
+            if transparency is not None:
+                transparency.setSFFloat(1.0)
+                count += 1
+    return count
+
+
 class GraspTest(PenTest):
     def __init__(self, robot_name, supervisor):
         self.robot_name = robot_name
@@ -46,6 +72,9 @@ class GraspTest(PenTest):
         self.pen = supervisor.getFromDef("PEN_A") if self.active else None
         if self.active and self.pen is None:
             raise LookupError("no node with DEF PEN_A in the world")
+        if self.active:
+            hidden = hide_fixed_pen(supervisor)
+            print(f"[grasp_test] fixed red pen in the gripper hidden ({hidden} shapes)")
         self.steps = None
         self.step_i = 0
         self.wait = 0
