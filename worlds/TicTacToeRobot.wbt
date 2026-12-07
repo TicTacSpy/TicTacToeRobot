@@ -304,11 +304,11 @@ DEF PEN_A PhysicalPen {
   inkColor 1 0 0
 }
 DEF PEN_HOLDER_B PenHolder {
-  translation -0.3 3.05 0.7
+  translation 0.3 2.9 0.7
   name "pen_holder_B"
 }
 DEF PEN_B PhysicalPen {
-  translation -0.3 3.05 0.7095
+  translation 0.3 2.9 0.7095
   name "pen_B"
   color 0 0 0.8
   inkColor 0 0 1

@@ -97,7 +97,7 @@ class PenPickupTest(unittest.TestCase):
         pickup = PenPickup.__new__(PenPickup)
         pickup.robot_name = "UR5e_B"
         pickup.tag = "pen_pickup"
-        pickup.pen = SimpleNamespace(getPosition=lambda: [-0.3, 3.05, 0.7095])
+        pickup.pen = SimpleNamespace(getPosition=lambda: [0.3, 2.9, 0.7095])
 
         steps = pickup.pickup_steps()
         self.assertEqual(
@@ -110,12 +110,12 @@ class PenPickupTest(unittest.TestCase):
         self.assertEqual(steps[6][2], 0.5)
         np.testing.assert_allclose(
             frames.base_to_world(pickup.holder_tip, "UR5e_B"),
-            [-0.3, 3.05, 0.7095],
+            [0.3, 2.9, 0.7095],
         )
 
     def test_put_back_targets_holder_center_after_off_center_pickup(self):
-        holder_position = [-0.3, 3.05, 0.7]
-        pen = FakePen(position=(-0.294, 3.05, 0.7095))
+        holder_position = [0.3, 2.9, 0.7]
+        pen = FakePen(position=(0.306, 2.9, 0.7095))
         pickup = PenPickup(
             "UR5e_B",
             FakeSupervisor(pen, holder_position=holder_position, pen_name="PEN_B"),
