@@ -26,9 +26,9 @@ pads, GRASP_OFFSET in the flange frame):
 
 Put-back steps (pen-tip targets, with the tip_offset measured again at
 HOME, because the pen may slide a little in the hand while it points up):
-    go to HOME, measure, above the holder, lower slowly until the tip is
-    PUT_GAP above where it was picked up, open the gripper and wait (the pen
-    drops onto the holder floor), lift, go to HOME.
+    go to HOME, measure and align the pen vertically, above the holder centre,
+    lower slowly to the same height used at pickup plus PUT_GAP, open the
+    gripper and wait (the pen drops onto the holder floor), lift, go to HOME.
 Winner (before the put-back): from HOME, raise the arm straight up with the
 gripper and pen pointing at the sky (UPRIGHT joint angles, keeping the base
 and last wrist joint), hold RAISE_TICKS, back to the same HOME joint angles.
@@ -36,6 +36,7 @@ Both moves are in joint space: the upright pose is a singular pose for IK.
 """
 
 import numpy as np
+from scipy.spatial.transform import Rotation as R
 
 import frames
 from turns import MARKS
@@ -48,7 +49,7 @@ CLOSE_TICKS = 62          # wait after closing the gripper (1 s)
 SPEED = 1.0               # normal joint speed limit (rad/s), as PenTest's JOINT_SPEED
 SLOW = 0.5                # around the holder
 HOME = np.array([0.30, 0.0, 0.30])   # grasp-point home, base frame
-PUT_GAP = 0.003           # release the pen with its tip this far above the pick-up height
+PUT_GAP = 0.001           # 1 mm clearance above the pickup height to limit impact
 OPEN_TICKS = 62           # wait after opening the gripper (1 s): the pen settles
 # Winner's raised arm: shoulder lift, elbow, wrist 1, wrist 2 (rad). The arm
 # points straight up and the flange z axis straight down, so the tool axis
@@ -65,6 +66,9 @@ class PenPickup(PenTest):
         self.pen = supervisor.getFromDef(f"PEN_{me}")
         if self.pen is None:
             raise LookupError(f"no node with DEF PEN_{me} in the world")
+        self.holder = supervisor.getFromDef(f"PEN_HOLDER_{me}")
+        if self.holder is None:
+            raise LookupError(f"no node with DEF PEN_HOLDER_{me} in the world")
         self.steps = None
         self.step_i = 0
         self.wait = 0
@@ -103,11 +107,13 @@ class PenPickup(PenTest):
                 ("measure",)]
 
     def put_back_steps(self):
-        """Pen-tip targets: put the pen back where it was picked up."""
-        release = self.holder_tip + np.array([0.0, 0.0, PUT_GAP])
+        """Return the pen over the holder centre at its pickup height + gap."""
+        release = frames.world_to_base(
+            self.holder.getPosition(), self.robot_name)
+        release[2] = self.holder_tip[2] + PUT_GAP
         above = release + np.array([0.0, 0.0, APPROACH])
         return [("move", HOME, SPEED),
-                ("measure",),
+                ("measure", "align_pen"),
                 ("move", above, SPEED),
                 ("move", release, SLOW),
                 ("grip", False, OPEN_TICKS),
@@ -183,6 +189,8 @@ class PenPickup(PenTest):
             print(f"[{self.tag}] pen tip measured in the hand: tip offset "
                   f"{np.round(self.tip_offset * 1000, 1)} mm (flange frame), "
                   f"pen vs tool axis {tilt:.1f} deg")
+            if len(step) > 1 and step[1] == "align_pen":
+                self._align_pen_for_putback(current_q)
         self.step_i += 1
         if self.step_i == len(self.steps):
             self._on_steps_done()
@@ -230,6 +238,16 @@ class PenPickup(PenTest):
         offset = T[:3, :3].T @ (tip - T[:3, 3])
         cos = np.clip(np.dot(-pen_rot[:, 2], -T[:3, 2]), -1.0, 1.0)
         return offset, float(np.degrees(np.arccos(cos)))
+
+    def _align_pen_for_putback(self, current_q):
+        """Adjust the flange target so the measured pen axis is vertical."""
+        q = self.measured_q if self.measured_q is not None else current_q
+        T = self.ik.getTransformMatrix(q)
+        base_rot = frames.base_pose(self.robot_name)[1]
+        pen_rot = base_rot.T @ np.array(self.pen.getOrientation()).reshape(3, 3)
+        pen_rot_flange = T[:3, :3].T @ pen_rot
+        self.rot = self.rot @ pen_rot_flange.T
+        self.rotvec = R.from_matrix(self.rot).as_rotvec()
 
     def _report(self, tag, current_q):
         offset, tilt = self._pen_in_hand(current_q)
