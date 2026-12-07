@@ -80,7 +80,7 @@ UR5e {
   name "UR5e_A"
   controller "ur5e_controller"
   controllerArgs [
-    "grasp_test"
+    "turn_test"
   ]
   supervisor TRUE
   toolSlot [
@@ -116,65 +116,8 @@ UR5e {
         }
       ]
     }
-    # Pen must stay LAST in toolSlot: the "hidden ..._N" lines above are
-    # indexed by Solid order, so inserting a Solid earlier crashes Webots.
-    # A Pen writes along its own -z axis. Rotation = Rz(20 deg) * Rx(90 deg):
-    # Rx(90) points -z along the tool axis (toolSlot +y), then the pen is
-    # tilted 20 deg toward the camera side (toolSlot -x) about the finger
-    # grasp point (0, 0.14, 0), so the tip shows in the wrist camera.
-    # Tip = grasp + 0.04 * (-sin20, cos20, 0).
-    Pose {
-      translation -0.01368 0.17759 0
-      rotation 0.970288 0.171088 0.171088 1.600955
-      children [
-        Pen {
-          children [
-            # Cone tip: apex at the Pen origin (where ink comes out),
-            # flipped so it points along -z (the writing direction).
-            Pose {
-              translation 0 0 0.0075
-              rotation 1 0 0 3.141593
-              children [
-                Shape {
-                  appearance PBRAppearance {
-                    baseColor 0.8 0 0
-                    roughness 0.5
-                    metalness 0
-                  }
-                  geometry Cone {
-                    bottomRadius 0.005
-                    height 0.015
-                  }
-                }
-              ]
-            }
-            # Pen body, starting where the cone ends.
-            Pose {
-              translation 0 0 0.055
-              children [
-                Shape {
-                  appearance PBRAppearance {
-                    baseColor 0.8 0 0
-                    roughness 0.5
-                    metalness 0
-                  }
-                  geometry Cylinder {
-                    height 0.08
-                    radius 0.005
-                  }
-                }
-              ]
-            }
-          ]
-          name "pen"
-          inkColor 1 0 0
-          inkDensity 1
-          leadSize 0.005
-          maxDistance 0.01
-          write FALSE
-        }
-      ]
-    }
+    # No pen here: each arm picks up its PhysicalPen (DEF PEN_A / PEN_B) from
+    # its PenHolder at startup (W8, pen_pickup.py).
     # Turn-taking radio (SPEC W5, message format in SPEC 4.4). Emitter and
     # Receiver are Solids too, so they also go after everything else.
     Emitter {
@@ -234,7 +177,7 @@ UR5e {
   name "UR5e_B"
   controller "ur5e_controller"
   controllerArgs [
-    "grasp_test"
+    "turn_test"
   ]
   supervisor TRUE
   toolSlot [
@@ -270,65 +213,8 @@ UR5e {
         }
       ]
     }
-    # Pen must stay LAST in toolSlot: the "hidden ..._N" lines above are
-    # indexed by Solid order, so inserting a Solid earlier crashes Webots.
-    # A Pen writes along its own -z axis. Rotation = Rz(20 deg) * Rx(90 deg):
-    # Rx(90) points -z along the tool axis (toolSlot +y), then the pen is
-    # tilted 20 deg toward the camera side (toolSlot -x) about the finger
-    # grasp point (0, 0.14, 0), so the tip shows in the wrist camera.
-    # Tip = grasp + 0.04 * (-sin20, cos20, 0).
-    Pose {
-      translation -0.01368 0.17759 0
-      rotation 0.970288 0.171088 0.171088 1.600955
-      children [
-        Pen {
-          children [
-            # Cone tip: apex at the Pen origin (where ink comes out),
-            # flipped so it points along -z (the writing direction).
-            Pose {
-              translation 0 0 0.0075
-              rotation 1 0 0 3.141593
-              children [
-                Shape {
-                  appearance PBRAppearance {
-                    baseColor 0 0 0.8
-                    roughness 0.5
-                    metalness 0
-                  }
-                  geometry Cone {
-                    bottomRadius 0.005
-                    height 0.015
-                  }
-                }
-              ]
-            }
-            # Pen body, starting where the cone ends.
-            Pose {
-              translation 0 0 0.055
-              children [
-                Shape {
-                  appearance PBRAppearance {
-                    baseColor 0 0 0.8
-                    roughness 0.5
-                    metalness 0
-                  }
-                  geometry Cylinder {
-                    height 0.08
-                    radius 0.005
-                  }
-                }
-              ]
-            }
-          ]
-          name "pen"
-          inkColor 0 0 1
-          inkDensity 1
-          leadSize 0.005
-          maxDistance 0.01
-          write FALSE
-        }
-      ]
-    }
+    # No pen here: each arm picks up its PhysicalPen (DEF PEN_A / PEN_B) from
+    # its PenHolder at startup (W8, pen_pickup.py).
     # Turn-taking radio (SPEC W5, message format in SPEC 4.4). Emitter and
     # Receiver are Solids too, so they also go after everything else.
     Emitter {
