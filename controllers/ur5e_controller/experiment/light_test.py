@@ -64,6 +64,8 @@ def ink_pixels(bgr, on_board_only=False):
 
 
 class LightTest(TurnTest):
+    USE_MINIMAX = False     # this test plays a fixed scripted game
+
     def __init__(self, robot_name, link, lighting, condition="level_1.00"):
         """lighting: a lighting.Lighting (only used by A)."""
         if condition not in LIGHT_CONDITIONS:
