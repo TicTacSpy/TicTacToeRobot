@@ -1,10 +1,10 @@
 # P1 World & Systems — handoff notes for P2 / P3
 
-2026-12-05 · Runyu Zhang (updated after W6)
+2026-12-06 · Runyu Zhang (updated after W8, branch `feat/p1-pen-box`)
 
 ## Status
 
-All P1 MVP tasks and W6 are done and merged into `dev`: two arms take turns drawing red and blue marks in the right cells of a textured board, the scene light can be changed from code, and A has a tested viewing pose that sees all 9 cells upright in its wrist camera.
+All P1 tasks are done, including the W8 stretch goal: each arm picks its pen out of a holder, the two arms take turns drawing red and blue marks in the right cells of a textured board, and at the end the winner raises its arm and both put their pens back. The scene light can be changed from code, and both arms have a tested viewing pose that sees all 9 cells upright in the wrist camera.
 
 | Task | Status | What you get |
 | --- | --- | --- |
@@ -15,9 +15,9 @@ All P1 MVP tasks and W6 are done and merged into `dev`: two arms take turns draw
 | W5 Turns | Done | Emitter/Receiver on channel 1, `turns.py`, a working turn-taking test |
 | W6 Light | Done | `DEF LIGHT DirectionalLight` + `lighting.py` (brightness, colour, direction, shadows), `light_test` mode |
 | W7 .gitignore | Done | venv, caches, per-machine `runtime.ini`, Webots UI files, `output/` ignored |
-| W8 Pen pickup | Not started | Stretch goal; the pens are fixed in the grippers |
+| W8 Pen pickup | Done | Pen holders + physical pens; pickup at startup, winner raises its arm, pens put back at the end (`pen_pickup.py`, checked in Webots) |
 
-The checked-in world runs both arms in `turn_test` mode. Edit `controllers/ur5e_controller/test_world_parameters.json` to set the board size and light condition; those settings apply to every controller mode. For a lighting run, set both robots' `controllerArgs` to `["light_test"]`; A captures `output/light_test/<condition>.png` during its second turn, then the game continues to an X win. Supported conditions are `level_0.25`, `level_0.50`, `level_1.00`, `level_1.50`, `level_2.00`, `shadows`, `warm`, `cool`, and `oblique`.
+The checked-in world runs both arms in `turn_test` mode (a scripted game that ends in a draw). `["turn_test", "x_wins"]` plays a 5-move game that A wins, to see the winner's raised arm. Edit `controllers/ur5e_controller/test_world_parameters.json` to set the board size and light condition; those settings apply to every controller mode. For a lighting run, set both robots' `controllerArgs` to `["light_test"]`; A captures `output/light_test/<condition>.png` during its second turn, then the game continues to an X win. Supported conditions are `level_0.25`, `level_0.50`, `level_1.00`, `level_1.50`, `level_2.00`, `shadows`, `warm`, `cool`, and `oblique`.
 
 ## Setup after pulling dev
 
@@ -31,7 +31,7 @@ Each machine needs its own `runtime.ini`, because it holds an absolute Python pa
    COMMAND = /absolute/path/to/TicTacToeRobot/.venv/bin/python3
    ```
 4. In Webots, open `worlds/TicTacToeRobot.wbt`, or use File > Reload World if it is already open. Do not save in Webots before reloading: it overwrites the file with the old in-memory copy.
-5. Optional: run the unit tests with `.venv/bin/python3 -m unittest discover tests -v` (28 tests, no Webots needed).
+5. Optional: run the unit tests with `.venv/bin/python3 -m unittest discover tests -v` (49 tests, no Webots needed).
 
 When it works, the console shows `Starting controller: .../.venv/bin/python3` and every line starts with `[UR5e_A]` or `[UR5e_B]`.
 
@@ -47,7 +47,8 @@ The two arms face each other across a 0.24 m board centred at world (-0.1, 2.75,
 | Table | `Table` | centre (0, 2.75), 1.4 m along world y | Centred on the board; both bases stand 15 cm inside the edge (B used to hang off it) |
 | Light | `DEF LIGHT DirectionalLight` | direction (0, 0, -1) | `intensity 3`, no shadows; the variable of Experiment 2 |
 | Background | `DEF BACKGROUND TexturedBackground` | — | `luminosity 0.3`, **fixed** (see Gotchas) |
-| Pen | device `"pen"` | in toolSlot | Tilted 20 deg toward the camera; tip ~0.178 m from the flange |
+| Pen holders | `DEF PEN_HOLDER_A` / `PEN_HOLDER_B` (`PenHolder` PROTO) | (0.30, 2.60, 0.70) / (0.30, 2.90, 0.70) | Base frame (0.40, -0.30) for A and (0.40, +0.30) for B: mirrored, 0.5 m from each base, 30 cm apart. Static cup, 10 mm floor, 14 mm inside |
+| Pens | `DEF PEN_A` (red) / `PEN_B` (blue) (`PhysicalPen` PROTO) | standing in the holders | Each pen is its own small `Robot` with a `Pen` device (a Pen only draws for the robot it belongs to), ink always on (controller `pen_ink`), 20 g, `contactMaterial "pen"` (friction 1.5 with the gripper pads, set in `WorldInfo`). Origin = tip. **No pen in the toolSlot any more** |
 | Wrist camera | device `"wrist_camera"` | toolSlot (-0.05, 0, 0) | 640x480, 60 deg FOV, looks along the tool axis |
 | Radio | devices `"emitter"`, `"receiver"` | in toolSlot | Channel 1, infinite range |
 
@@ -71,21 +72,29 @@ Both arms run the same `ur5e_controller.py`; the robot's `controllerArgs` picks 
 
 | `controllerArgs` | Behaviour | File |
 | --- | --- | --- |
-| `["pen_test"]` | Draws one 10 cm line in the row nearest the arm | `pen_test.py` |
-| `["turn_test"]` | Arms take turns drawing dashes in cells | `turn_test.py` |
-| `["light_test"]` | Plays a short X-win game under the configured light; A photographs the board and resumes | `light_test.py` |
+| `["pen_test"]` | Draws one 10 cm line in the row nearest the arm | `experiment/pen_test.py` |
+| `["turn_test"]` | Arms take turns drawing X / O marks (scripted cells) until a win or a full board | `experiment/turn_test.py` |
+| `["turn_test", "x_wins"]` | The same, with a 5-move script that A wins with row 2 | |
+| `["grasp_test"]` | A, then B: pick up the pen, shake it, draw a dash; prints how far the pen moved in the hand | `experiment/grasp_test.py` |
+| `["light_test"]` | Plays a short X-win game under the configured light; A photographs the board and resumes | `experiment/light_test.py` |
 | `["view_test"]` | A and B each draw a dash, then each photographs the board from its view pose (`view_A.png`, `view_B.png`) | `view_test.py` |
 | none | HW4 pick-and-place | `your_code_here.py` |
 
+**Every drawing mode picks up its pen first.** `ur5e_controller` wraps `pen_test`, `turn_test`, `light_test` and `view_test` in `PickupFirst(PenPickup(...), behaviour)` from `robotics_functions/pen_pickup.py`. The behaviours themselves are unchanged:
+1. Pickup, both arms at once: open → HOME → above the pen → lower slowly → close, wait 1 s → lift → HOME.
+2. Measure the pen tip in the hand with the Supervisor and call `behaviour.calibrate(tip_offset, board_centre)`. Each grasp differs by a few mm (A ≈ (1.2, -0.2, -205.4) mm, B ≈ (-0.2, -0.1, -208.9) mm), so it is measured every time.
+3. Hand every later step to the behaviour.
+4. When `behaviour.state == "OVER"` (and it has a `link`): the winner (`MARKS[me] == link.result`) raises its arm straight up, gripper and pen pointing at the sky (in joint angles: the pose is singular for IK), holds 1.5 s and comes back. Then both arms measure the pen again (it can slide ~4 mm while pointing up), lower it into the holder until the tip is 3 mm above where it was picked up, open, and go home. In Webots the pen ended up within 0.5 mm of its start.
+
 A behaviour object needs `getRobotCommand(tt, current_q, img)` returning 6 joint angles plus the gripper flag, as before. The controller also uses these optional attributes:
 
-- `pen_down` (bool): the controller calls `pen.write()` when it changes.
+- `pen_down` (bool): only used if a world still has a Pen in the toolSlot. With the picked-up pens the ink is always on and only lands within 1 cm of the board, so lowering to `PEN_GAP` is "pen down".
 - `measured_q`: set by the controller every step to the real joint angles from the sensors (the commanded angles run a few mm ahead).
-- `calibrate(tip_offset, board_centre)`: called once after the first step with the pen tip offset and the board centre in this arm's base frame.
-- `align_to_board(board_yaw)`: called right after `calibrate`; turns the drawing/viewing heading to the board edges.
+- `calibrate(tip_offset, board_centre)`: called by `PickupFirst` after the pickup, with the tip offset measured in the hand and the board centre in this arm's base frame.
+- `align_to_board(board_yaw)`: called at startup (before the pickup); turns the drawing/viewing heading to the board edges.
 - `tip_from_flange(q)`: if present, the controller prints the FK tip next to the Supervisor tip at every pen down/up.
 
-Startup order: first step, read real joint angles, sync `frames` from the Supervisor (base pose, board pose and size), calibrate the pen, align the heading to the board, then the main loop. To add the real game (M4), add a branch such as `elif MODE == "game":` next to `turn_test` and set both arms' `controllerArgs` to `["game"]`. `TurnTest` and `LightTest` are working templates: they build a `TurnLink`, reuse `PenTest` motion, and act in `_on_finished()`.
+Startup order: first step, read real joint angles, sync `frames` from the Supervisor (base pose, board pose and size), pass the board centre, align the heading to the board, then the main loop, which starts with the pickup. To add the real game (M4), add a branch such as `elif MODE == "game":` next to `turn_test`, add `"game"` to the list of modes wrapped in `PickupFirst`, and set both arms' `controllerArgs` to `["game"]`. End the game by setting `state = "OVER"` with the result in `link.result` (`send_over` does that), and the raise / put-back happen automatically. `TurnTest` and `LightTest` are working templates: they build a `TurnLink`, reuse `PenTest` motion, and act in `_on_finished()`.
 
 ## frames.py and turns.py
 
@@ -126,9 +135,9 @@ An arm never receives its own messages. Unknown or malformed messages are logged
 - **Strokes**: space waypoints about 1 cm apart. Joint-space interpolation between far points bends the path, so the pen can lift or dig in.
 - **Heights**: drawing height = board surface + 3 mm (`PEN_GAP`); pen-up = 4 cm higher (`LIFT`). The pen's `maxDistance` is 1 cm, so ink only lands within 1 cm.
 - **Settle**: before every pen down or pen up, `PenTest` waits until the measured joints are within 1e-3 rad of the goal (2 s timeout). Without it the tip was 6.7 mm too high at pen down.
-- **Orientation**: the flange z axis is kept vertical and its heading is aligned with the board edges (`align_to_board`, about 6 deg from the old HW4 bird-eye heading); the pen itself is tilted 20 deg in the gripper.
-- **Pen tip offset**: measured at startup with the Supervisor and passed to `calibrate()`; currently (0.014, 0.0006, -0.1775) m in the FK flange frame, length 0.178 m. No constant needs editing if the pen mount changes.
-- **Home**: `turn_test.HOME_TIP` = tip at (0.30, 0, 0.25) in the arm's base frame, 13 cm short of the board, so the idle arm stays clear. In the offline runs the two arms never came closer than 17 cm (joint origins and tips).
+- **Orientation**: the flange z axis is kept vertical and its heading is aligned with the board edges (`align_to_board`, about 6 deg from the old HW4 bird-eye heading); the held pen hangs straight along the tool axis.
+- **Pen tip offset**: measured in the hand after every pickup with the Supervisor and passed to `calibrate()`; about (0, 0, -0.205) m in the FK flange frame, a few mm different per grasp. No constant needs editing.
+- **Home**: `turn_test.HOME_TIP` = tip at (0.30, 0, 0.25) in the arm's base frame, 13 cm short of the board, so the idle arm stays clear. In the offline runs the two arms never came closer than 14.3 cm (joint origins and tips) during the scripted X / O game; it was 17 cm with the earlier short dashes, so the bigger marks bring them closer. Watch for it in Webots.
 - **Subclassing**: override `_build_waypoints()` for the first plan, set `self.waypoints`, `idx = 0`, `goal_q = None`, `done = False` to start a new mark, and override `_on_finished()` to act when it is done. `TurnTest` and `LightTest` do exactly this.
 
 ## Camera and perception notes
@@ -137,9 +146,9 @@ Each arm perceives with its own wrist camera; the team decided not to add an ove
 
 - **Intrinsics**: 640x480, horizontal FOV 1.0472 rad (60 deg), so f is about 554 px. The image the controller passes to `getRobotCommand` is BGR (converted from Webots' BGRA).
 - **Camera pose**: toolSlot (-0.05, 0, 0), looking along the tool axis (straight down when the flange is vertical). FK of the arm gives the camera pose, and FK is accurate to about 1 mm. At the aligned heading, image right = the arm's base -y and image up = base +x.
-- **The gripper fingers always cover the right ~quarter of the image** (x > ~495 px), and the red pen tip is always at about (445, 240). Both are fixed to the camera, so moving the arm never clears them: keep the board left of them.
-- **Viewing pose (tested for A and B)**: `LightTest._view_tip()` in `light_test.py`. Pen tip 25 cm above the board centre, shifted 8 cm toward image-right (`VIEW_SHIFT`), heading aligned with the board. All 9 cells are visible and upright, clear of the gripper and the pen tip, for both arms. Reuse it for GO_TO_VIEW.
-- **Where the cells are in the image at that pose** (measured in Webots, the same for A and B within 1 px): vertical grid lines at x = 109, 212, 316, 417 px, horizontal lines at y = 86, 189, 293, 395 px; cells are about 103 px. For B, flip the cell indices: image cell (i, j) is board (2-i, 2-j). B's own pen tip shows blue at the same pixels as A's red one. At this fixed pose you can cut cells along these lines (V2) without a perspective warp. If the board size changes (Experiment 1), the lines move: detect the grid (V3) or project `frames.board_corners_world()`.
+- **The gripper fingers always cover the right ~quarter of the image** (x > ~495 px). They are fixed to the camera, so moving the arm never clears them: keep the board left of them. The held pen hangs straight down between the fingers, so **its tip is hidden behind them** (before W8 a tilted pen showed its tip at about (445, 240); `light_test` still masks that box, which is now harmless).
+- **Viewing pose (tested for A and B)**: `LightTest._view_tip()` in `light_test.py`. Pen tip 25 cm above the board centre, shifted 8 cm toward image-right (`VIEW_SHIFT`), heading aligned with the board. These were tuned with the old fixed pen (`VIEW_TIP_OFFSET`); `_view_tip()` corrects for the held pen's offset, so the camera ends up in the same place and the pixel numbers below still hold. All 9 cells are visible and upright, clear of the gripper, for both arms. Reuse it for GO_TO_VIEW.
+- **Where the cells are in the image at that pose** (measured in Webots, the same for A and B within 1 px): vertical grid lines at x = 109, 212, 316, 417 px, horizontal lines at y = 86, 189, 293, 395 px; cells are about 103 px. For B, flip the cell indices: image cell (i, j) is board (2-i, 2-j). At this fixed pose you can cut cells along these lines (V2) without a perspective warp. If the board size changes (Experiment 1), the lines move: detect the grid (V3) or project `frames.board_corners_world()`.
 - **Ink**: A draws pure red (`inkColor 1 0 0`), B pure blue (`0 0 1`), opacity 1, line width 5 mm (about 6 px at the viewing pose; a 3 cm dash is about 385 px). Ink is lit by the scene, not emissive, so the old HW4 BGR thresholds will not hold; use HSV (red wraps around H = 0).
 - **Grid**: black 3 mm lines including a full outer border, so the board is the largest square contour (V3). The texture fills the whole board, so each cell is exactly size / 3.
 - **Retake test frames**: the scene is brighter than before W6 (mean gray 149 at level 1, was 114) and the viewing pose changed. Use the frames in `output/light_test/`, which every `light_test` run regenerates.
@@ -191,6 +200,7 @@ So brightness alone hardly affects the ink on the board; light colour and everyt
 
 - **Never change the background luminosity while drawing.** A Supervisor write to `TexturedBackground.luminosity` regenerates the background, wipes every Pen mark, and the board takes no new ink until File > Reload World (Reset Simulation is not enough). Vary the `DirectionalLight` instead; `lighting.py` does this by default.
 - **Check ink with your eyes or the camera.** Correct pen down/up logs do not prove that ink landed: the bug above produced perfect logs and no lines.
+- **Saved images go to `repo/output/light_test/`.** After the files moved into `experiment/`, `OUT_DIR` pointed at `controllers/output/`; fixed on `feat/p1-pen-box`.
 - **Add to toolSlot only at the end.** The `hidden position_N_...` lines at the top of each UR5e node are indexed by Solid order. Pens, cameras, emitters and receivers are Solids; inserting one before the gripper made Webots crash on load (segfault in `restoreHiddenKinematicParameters`).
 - **Use PBRAppearance for anything visible.** The background's image-based light only lights PBR materials, and a light's `ambientIntensity` does not apply to PBR; a classic `Appearance` + `Material` stays dark.
 - **Reload, don't save.** After editing the `.wbt` or a PROTO outside Webots, use File > Reload World. Saving in Webots first overwrites the edit; saving also strips `#` comments from the `.wbt`.
@@ -203,4 +213,4 @@ So brightness alone hardly affects the ink on the board; light colour and everyt
 - [ ] Confirm the cell convention above (row 0 nearest B, col 0 on world -x) for perception and game logic.
 - [ ] Choose the Experiment 2 conditions (P2): brightness alone barely changes detection on the board; light colour and dim light are where simple thresholds fail.
 - [ ] Add a `game` mode to the controller for the M4 state machine (P3), reusing `_view_tip()` for GO_TO_VIEW.
-- [ ] W8 pen pickup (stretch): only if time is left after a full game and both experiments.
+- [x] W8 pen pickup: done on `feat/p1-pen-box` (not merged into `dev` yet). It changes how every drawing mode starts (pickup first), so a new `game` mode should be wrapped in `PickupFirst` too.
