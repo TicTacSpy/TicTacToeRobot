@@ -165,6 +165,9 @@ board_node = robot.getFromDef("BOARD")
 
 from controllers.ur5e_controller.experiment.lighting import Lighting
 from controllers.ur5e_controller.robotics_functions.view_pose import NOMINAL_BOARD
+from controllers.ur5e_controller.robotics_functions.pen_trace import (
+    PenTraceRecorder,
+)
 from controllers.ur5e_controller.experiment.world_parameters import (
     load_test_world_parameters,
 )
@@ -313,6 +316,23 @@ if robot.step(timestep) != -1:
 last_pen_down = False
 stroke_gap_min_mm = None
 stroke_gap_max_mm = None
+pen_trace = None
+if pen_node is not None and board_node is not None:
+    board_size_field = board_node.getField("size")
+    ink_color_field = pen_node.getField("inkColor")
+    if board_size_field is None or ink_color_field is None:
+        raise LookupError("board size or pen inkColor field is unavailable for trace recording")
+    pen_trace = PenTraceRecorder(
+        Path(PROJECT_ROOT) / "output" / f"pen_trace_{ROBOT_NAME[-1]}.jsonl",
+        ROBOT_NAME[-1],
+        board_node.getPosition(),
+        board_node.getOrientation(),
+        board_size_field.getSFFloat(),
+        ink_color_field.getSFColor(),
+    )
+    print(f"[pen] recording board-contact trace to {pen_trace.path}")
+elif pen_node is not None:
+    print("[pen] WARNING: cannot record contact trace without DEF BOARD")
 
 try:
     while robot.step(timestep) != -1:
@@ -329,6 +349,9 @@ try:
 
         for j, motor in enumerate(motors):
             motor.setPosition(desired_command[j])
+
+        if pen_trace is not None:
+            pen_trace.update(robot.getTime(), pen_node.getPosition())
 
         pen_down = bool(getattr(rpwv, "pen_down", False))
         if pen_down and pen_node is not None and board_node is not None:
@@ -365,6 +388,8 @@ try:
 
         tt += 1
 finally:
+    if pen_trace is not None:
+        pen_trace.close()
     if _HAS_CV2:
         try:
             cv2.destroyAllWindows()
