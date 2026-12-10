@@ -21,6 +21,10 @@ MAX_SEGMENT_LENGTH_M = 0.0025
 INITIAL_HIDDEN_Z_M = -0.02
 
 
+def _nearest_frame(time_ms, frame_ms):
+    return int(math.floor(float(time_ms) / frame_ms + 0.5) * frame_ms)
+
+
 class ExportReferences(html.parser.HTMLParser):
     def __init__(self):
         super().__init__()
@@ -122,16 +126,17 @@ def _same_board(first, second):
     return abs(float(first["board_size"]) - float(second["board_size"])) <= 1e-6
 
 
-def build_mark_segments(strokes, max_time_ms):
+def build_mark_segments(strokes, frame_ms, max_time_ms):
     """Densify contact strokes into short, timed 3D mark segments."""
     segments = []
     for header, points in strokes:
         width = float(header["ink_width"])
         color = tuple(float(channel) for channel in header["ink_color"])
         first_time, first_point = points[0]
-        if first_time <= max_time_ms:
+        initial_time = _nearest_frame(first_time, frame_ms)
+        if initial_time <= max_time_ms:
             segments.append({
-                "time_ms": first_time,
+                "time_ms": initial_time,
                 "center": first_point,
                 "angle": 0.0,
                 "size": (width, width, MARK_THICKNESS_M),
@@ -153,9 +158,10 @@ def build_mark_segments(strokes, max_time_ms):
                 x1 = start[0] + dx * fraction_end
                 y1 = start[1] + dy * fraction_end
                 length = math.hypot(x1 - x0, y1 - y0)
-                draw_time = int(round(
-                    start_time + (end_time - start_time) * fraction_end
-                ))
+                draw_time = _nearest_frame(
+                    start_time + (end_time - start_time) * fraction_end,
+                    frame_ms,
+                )
                 if draw_time > max_time_ms:
                     continue
                 segments.append({
@@ -172,7 +178,8 @@ def add_marks_to_files(scene_path, animation_path, trace_paths):
     header, strokes = load_trace_files(trace_paths)
     with Path(animation_path).open("r", encoding="utf-8") as animation_file:
         animation = json.load(animation_file)
-    if int(animation["basicTimeStep"]) <= 0:
+    frame_ms = int(animation["basicTimeStep"])
+    if frame_ms <= 0:
         raise ValueError("animation basicTimeStep must be positive")
     max_time_ms = max((int(frame["time"]) for frame in animation["frames"]), default=0)
     trace_end_ms = max(
@@ -183,7 +190,7 @@ def add_marks_to_files(scene_path, animation_path, trace_paths):
         raise ValueError(
             "pen traces extend beyond the exported animation; export the complete run"
         )
-    segments = build_mark_segments(strokes, max_time_ms)
+    segments = build_mark_segments(strokes, frame_ms, max_time_ms)
     if not segments:
         raise ValueError("no pen contact samples fall within the exported animation")
 
@@ -224,7 +231,7 @@ def add_marks_to_files(scene_path, animation_path, trace_paths):
         f"<Transform id='{root_id}' translation='{_vector(board_translation)}' "
         f"rotation='{_vector(axis_angle)}'>",
     ]
-    scheduled_updates = {}
+    scheduled_updates = {0: []}
 
     for segment in segments:
         transform_id = allocate_id()
@@ -244,6 +251,11 @@ def add_marks_to_files(scene_path, animation_path, trace_paths):
             f"<Box id='{box_id}' size='{_vector((length, width, thickness))}'/>",
             "</Shape></Transform>",
         ])
+        scheduled_updates[0].append({
+            "id": int(transform_id[1:]),
+            "translation": _vector((x, y, INITIAL_HIDDEN_Z_M)),
+            "rotation": f"0 0 1 {_number(angle)}",
+        })
         scheduled_updates.setdefault(segment["time_ms"], []).append({
             "id": int(transform_id[1:]),
             "translation": _vector((x, y, z)),

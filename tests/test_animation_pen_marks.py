@@ -64,10 +64,11 @@ class AnimationPenMarksTest(unittest.TestCase):
             (header, [(32, (0.0, 0.0)), (64, (0.01, 0.0))]),
             (header, [(96, (0.0, 0.1))]),
         ]
-        segments = build_mark_segments(strokes, max_time_ms=128)
+        segments = build_mark_segments(strokes, frame_ms=32, max_time_ms=128)
         self.assertGreater(len(segments), 5)
         self.assertEqual(segments[0]["time_ms"], 32)
-        self.assertIn(40, {segment["time_ms"] for segment in segments})
+        self.assertTrue(all(segment["time_ms"] % 32 == 0 for segment in segments))
+        self.assertLessEqual(abs(segments[1]["time_ms"] - 40), 16)
         self.assertEqual(segments[-1]["center"], (0.0, 0.1))
         self.assertEqual(segments[-1]["size"][:2], (0.005, 0.005))
 
@@ -121,6 +122,26 @@ class AnimationPenMarksTest(unittest.TestCase):
             self.assertTrue(updates)
             self.assertTrue(all(type(update["id"]) is int for update in updates))
             self.assertTrue(all("translation" in update for update in updates))
+            frame_zero = next(
+                frame for frame in animation_data["frames"] if frame["time"] == 0
+            )
+            initial_updates = [
+                update for update in frame_zero["updates"]
+                if update.get("id") in {item["id"] for item in updates}
+            ]
+            self.assertEqual(len(initial_updates), len({u["id"] for u in updates}))
+            self.assertTrue(all(
+                float(update["translation"].split()[2]) < -0.01
+                for update in initial_updates
+            ))
+            visible_updates = [
+                update for update in updates
+                if float(update["translation"].split()[2]) > 0
+            ]
+            self.assertEqual(
+                {update["id"] for update in visible_updates},
+                {update["id"] for update in initial_updates},
+            )
             self.assertNotIn("Pen {", scene_text)
 
             first_update_count = len(updates)
