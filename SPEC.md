@@ -292,7 +292,13 @@ Both experiments run **automatically** (Supervisor sets the condition → robots
 ### Experiment 1 — Board size and position
 - **Setup:** `experiment/workspace.py` maps, offline, where both arms can draw (IK on a 1 cm grid, pen straight down). The shared area is a lens, x −0.72..+0.72, y 2.39..3.11; its largest axis-aligned rectangle is x −0.44..+0.44, y 2.51..2.99.
 - **Variables:** board size 0.31 m (the largest the camera sees whole from the usual view pose; the view pose is not raised), 0.21 m (2/3) and 0.10 m (1/3); six positions each: `center` (midway between the arms), `corner` (rectangle corner on A's side, A's left), `left` (as far left as the board fits), and three out of bounds on purpose: `tip_center` (centre on the lens's left tip), `tip_quarter` (1/4 of the width past it) and `front_A_quarter` (1/4 of the depth past the lens toward A). 18 games. Set with `board_size_m` and `board_center_xy` in `test_world_parameters.json`.
-- **Hypothesis:** inside the shared area both arms find the board and draw every cell; out of bounds, the cells outside the lens are not drawn or are drawn broken; at 0.10 m the marks are crowded.
+- **Hypotheses**
+  - **S1** Inside the shared area (`center`, `corner`, `left`), both arms find the board and draw all 9 cells at every size (offline IK reaches every point).
+  - **S2** The board-size error in mm grows with the board, but the relative error stays about the same (a fixed pixel error is more mm on a bigger board).
+  - **S3** At 0.31 m, the board sits about 27 px from the image limits, so the board is sometimes not found or needs a retry.
+  - **S4** At 0.10 m, the board is found, but the marks (~2.3 cm) run into the grid lines. The mark reader skips a 15 % margin per cell, so some marks may be missed.
+  - **S5** Out of bounds (`tip_center`, `tip_quarter`, `front_A_quarter`), cells outside the shared area are not drawn or are drawn in the wrong place. A failed IK is not detected, so the arm may also move strangely or hit something.
+  - **S6** At `tip_center`, the game may already fail at the look: the view pose may be out of reach, or the camera may not see the whole board (it is farthest from B).
 - **Metrics:** `vision_log.csv` (board found, centre / size error, marks correct), stroke completeness from the end-of-game screenshot, pen gap from the console.
 
 ### Experiment 2 — Lighting
