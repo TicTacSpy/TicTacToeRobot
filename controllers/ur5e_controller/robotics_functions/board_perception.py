@@ -43,7 +43,7 @@ def ink_masks(bgr):
     return red, blue
 
 
-def cell_ink(img_bgr, board_size=0.24, detection=None):
+def cell_ink(img_bgr, board_size=0.24, detection=None, view_height=None):
     """Red and blue ink fractions per IMAGE cell: two 3x3 arrays, row 0 at
     the top of the image, col 0 on the left. detection: optional result of
     board_detection.detect_board (then the board is straightened first)."""
@@ -53,7 +53,8 @@ def cell_ink(img_bgr, board_size=0.24, detection=None):
         img_bgr = cv2.warpPerspective(img_bgr, M, (WARP_PX, WARP_PX))
         xs = ys = [WARP_PX * k / 3 for k in range(4)]
     else:
-        xs, ys = grid_lines_px(board_size)
+        xs, ys = (grid_lines_px(board_size) if view_height is None
+                  else grid_lines_px(board_size, view_height))
     red, blue = ink_masks(img_bgr)
     red_f, blue_f = np.zeros((3, 3)), np.zeros((3, 3))
     for i in range(3):
@@ -68,10 +69,11 @@ def cell_ink(img_bgr, board_size=0.24, detection=None):
     return red_f, blue_f
 
 
-def perceive_board(img_bgr, robot_name, board_size=0.24, detection=None):
+def perceive_board(img_bgr, robot_name, board_size=0.24, detection=None, view_height=None):
     """3x3 board in the shared convention: 'X' (red), 'O' (blue) or None.
-    detection: optional board_detection.detect_board result (preferred)."""
-    red_f, blue_f = cell_ink(img_bgr, board_size, detection)
+    detection: optional board_detection.detect_board result (preferred);
+    view_height: the view pose's height, for the grid without a detection."""
+    red_f, blue_f = cell_ink(img_bgr, board_size, detection, view_height)
     flip = robot_name.endswith("B")
     board = [[None] * 3 for _ in range(3)]
     for i in range(3):

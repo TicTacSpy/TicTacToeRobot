@@ -170,19 +170,34 @@ from controllers.ur5e_controller.experiment.world_parameters import (
 )
 
 WORLD_PARAMETERS = load_test_world_parameters()
+# Where the board is set up (experiment 1 moves it). The robots are told
+# this nominal board; the camera measures the real one during the game.
+nominal_board = dict(NOMINAL_BOARD)
+nominal_board["center"] = np.array([*WORLD_PARAMETERS["board_center_xy"],
+                                    NOMINAL_BOARD["center"][2]])
+nominal_board["size"] = WORLD_PARAMETERS["board_size_m"]
+
+# Both arms put the board where the parameters say (the same values, so the
+# order does not matter, and each arm's first sync below already sees it).
+if board_node is None:
+    raise LookupError("no node with DEF BOARD in the world")
+size_field = board_node.getField("size")
+translation_field = board_node.getField("translation")
+if size_field is None or translation_field is None:
+    raise LookupError("DEF BOARD has no size / translation field")
+board_size = WORLD_PARAMETERS["board_size_m"]
+if size_field.getSFFloat() != board_size:
+    size_field.setSFFloat(board_size)
+board_translation = [float(v) for v in nominal_board["center"]]
+if np.abs(np.array(translation_field.getSFVec3f()) - board_translation).max() > 1e-6:
+    translation_field.setSFVec3f(board_translation)
+
 lighting = None
 if ROBOT_NAME.endswith("A"):
-    if board_node is None:
-        raise LookupError("no node with DEF BOARD in the world")
-    size_field = board_node.getField("size")
-    if size_field is None:
-        raise LookupError("DEF BOARD has no size field")
-    board_size = WORLD_PARAMETERS["board_size_m"]
-    if size_field.getSFFloat() != board_size:
-        size_field.setSFFloat(board_size)
     lighting = Lighting(robot)
     lighting.set_condition(WORLD_PARAMETERS["lighting_condition"])
     print(f"[world_params] board_size_m={board_size}, "
+          f"board_center_xy={WORLD_PARAMETERS['board_center_xy']}, "
           f"lighting_condition={WORLD_PARAMETERS['lighting_condition']}")
 
 def sync_frames_from_supervisor():
@@ -255,7 +270,8 @@ elif MODE == "turn_test":
         print("[turn_test] scripted game: X wins with row 2")
     link = TurnLink(robot, ROBOT_NAME[-1], timestep)   # "UR5e_A" -> "A"
     rpwv = TurnTest(
-        ROBOT_NAME, link, expected_board_size=WORLD_PARAMETERS["board_size_m"])
+        ROBOT_NAME, link, expected_board_size=WORLD_PARAMETERS["board_size_m"],
+        expected_board_center=WORLD_PARAMETERS["board_center_xy"])
 elif MODE == "light_test":
     from turns import TurnLink
     from controllers.ur5e_controller.experiment.light_test import LightTest
@@ -297,7 +313,7 @@ if robot.step(timestep) != -1:
               f"cell = {frames.cell_size():.3f} m")
         # The robot itself only knows the nominal board (where the world
         # design puts it); the camera measures the real one during the game.
-        board_center = world_to_base(NOMINAL_BOARD["center"])
+        board_center = world_to_base(nominal_board["center"])
 
     # Board centre for the behaviour. The pen tip offset is measured later,
     # in the hand, right after the pickup (PenPickup "measure" step).
@@ -307,7 +323,7 @@ if robot.step(timestep) != -1:
     # Turn the drawing / viewing heading to the board edges, so the wrist
     # camera sees the board square to the image (DEVLOG Step 16p).
     if hasattr(rpwv, "align_to_board") and board_node is not None:
-        turned = rpwv.align_to_board(frames.board_yaw_base(ROBOT_NAME, board=NOMINAL_BOARD))
+        turned = rpwv.align_to_board(frames.board_yaw_base(ROBOT_NAME, board=nominal_board))
         print(f"[pen] heading aligned to the board edges (turned {turned:+.1f} deg)")
 
 last_pen_down = False

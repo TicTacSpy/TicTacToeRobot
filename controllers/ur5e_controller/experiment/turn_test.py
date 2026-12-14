@@ -44,7 +44,9 @@ from controllers.ur5e_controller.robotics_functions.board_detection import (
     board_from_detection,
     detect_board,
 )
-from controllers.ur5e_controller.robotics_functions.view_pose import NOMINAL_BOARD, view_tip
+from controllers.ur5e_controller.robotics_functions.view_pose import (
+    NOMINAL_BOARD, VIEW_HEIGHT, view_height, view_tip,
+)
 from controllers.ur5e_controller.game_functions.drawing import (
     mark_size_for_cell,
     mark_strokes,
@@ -90,9 +92,13 @@ class TurnTest(PenTest):
     MISTAKE_KIND = "blunder"
     # True: look at the board with the wrist camera before every move.
     USE_CAMERA = True
+    view_height = VIEW_HEIGHT   # view pose height; __init__ raises it for big boards
 
-    def __init__(self, robot_name, link, expected_board_size=None):
-        """robot_name: "UR5e_A"/"UR5e_B" (for frames). link: a turns.TurnLink."""
+    def __init__(self, robot_name, link, expected_board_size=None, expected_board_center=None):
+        """robot_name: "UR5e_A"/"UR5e_B" (for frames). link: a turns.TurnLink.
+        expected_board_size / expected_board_center (world x, y): where the
+        board is set up (test_world_parameters.json); the view pose aims there
+        and the camera measures the real board."""
         self.robot_name = robot_name
         self.link = link
         if expected_board_size is None:
@@ -103,6 +109,9 @@ class TurnTest(PenTest):
         self.nominal_board = dict(NOMINAL_BOARD)
         self.nominal_board["center"] = np.array(NOMINAL_BOARD["center"], dtype=float).copy()
         self.nominal_board["size"] = self.expected_board_size
+        if expected_board_center is not None:
+            self.nominal_board["center"][:2] = np.array(expected_board_center, dtype=float)[:2]
+        self.view_height = view_height(self.expected_board_size)
         self.cells = list(TEST_CELLS[link.me])
         self.cell = None
         self.state = "HOME"
@@ -223,10 +232,10 @@ class TurnTest(PenTest):
         above the camera's last board estimate, or the nominal board before
         the first look (and in the scripted tests without the camera)."""
         if not self.USE_CAMERA:
-            return view_tip(self.board_center, self.rot, self.tip_offset)
+            return view_tip(self.board_center, self.rot, self.tip_offset, self.view_height)
         board = self.board_est or self.nominal_board
         centre = frames.world_to_base(np.array(board["center"], dtype=float), self.robot_name)
-        return view_tip(centre, self.rot, self.tip_offset)
+        return view_tip(centre, self.rot, self.tip_offset, self.view_height)
 
     def _read_board(self, img, current_q):
         """Find the board (edges) and the marks (colour), save the frame,
@@ -262,7 +271,8 @@ class TurnTest(PenTest):
                   f"{'last estimate' if self.board_est else 'nominal board'}")
             if self.board_est is None:
                 self.board_est = dict(self.nominal_board)
-            seen = perceive_board(img, self.robot_name, self.board_est["size"])
+            seen = perceive_board(img, self.robot_name, self.board_est["size"],
+                                  view_height=self.view_height)
         else:
             seen = perceive_board(img, self.robot_name, detection=det)
         self.look_tries = 0
