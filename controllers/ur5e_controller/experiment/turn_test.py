@@ -91,8 +91,11 @@ class TurnTest(PenTest):
     # True: look at the board with the wrist camera before every move.
     USE_CAMERA = True
 
-    def __init__(self, robot_name, link, expected_board_size=None):
-        """robot_name: "UR5e_A"/"UR5e_B" (for frames). link: a turns.TurnLink."""
+    def __init__(self, robot_name, link, expected_board_size=None, expected_board_center=None):
+        """robot_name: "UR5e_A"/"UR5e_B" (for frames). link: a turns.TurnLink.
+        expected_board_size / expected_board_center (world x, y): where the
+        board is set up (test_world_parameters.json); the view pose aims there
+        and the camera measures the real board."""
         self.robot_name = robot_name
         self.link = link
         if expected_board_size is None:
@@ -103,6 +106,8 @@ class TurnTest(PenTest):
         self.nominal_board = dict(NOMINAL_BOARD)
         self.nominal_board["center"] = np.array(NOMINAL_BOARD["center"], dtype=float).copy()
         self.nominal_board["size"] = self.expected_board_size
+        if expected_board_center is not None:
+            self.nominal_board["center"][:2] = np.array(expected_board_center, dtype=float)[:2]
         self.cells = list(TEST_CELLS[link.me])
         self.cell = None
         self.state = "HOME"
