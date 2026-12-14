@@ -22,6 +22,12 @@ side; each size at two positions:
             the board's corner on the rectangle's corner;
   "left":   as far left (world -x) as the board fits in the shared
             workspace (the lens, not the rectangle), nearest y = 2.75.
+Out of bounds on purpose (part of the board outside the shared workspace):
+  "tip_center":  the board's centre on the lens's left tip, where A's and
+                 B's reach arcs meet;
+  "tip_quarter": 1/4 of the board's width left of that tip;
+  "front_A_quarter": straight in front of A (x = 0), 1/4 of the board's
+                 depth past the lens's arc on A's side (toward A).
 
     .venv/bin/python -m controllers.ur5e_controller.experiment.workspace
 
@@ -242,13 +248,20 @@ def leftmost_center(allowed, xs, ys, size, y_pref=CENTER_XY[1]):
 
 
 def conditions(ws, n_sizes=5, min_size=0.12):
-    """Experiment 1: [(size, position name, (x, y))] for n_sizes sizes x 3 positions."""
+    """Experiment 1: [(size, position name, (x, y))] for n_sizes sizes x 6 positions."""
     xs, ys = ws["xs"], ws["ys"]
     i0, i1, j0, j1 = largest_rectangle(ws["both"])
     x0, x1, y0, y1 = xs[j0], xs[j1], ys[i0], ys[i1]
     print(f"[workspace] largest rectangle: x {x0:+.2f}..{x1:+.2f} ({x1 - x0:.2f} m), "
           f"y {y0:.2f}..{y1:.2f} ({y1 - y0:.2f} m)")
     max_size = np.floor(min(x1 - x0, y1 - y0) * 100) / 100
+    both = ws["both"]
+    j_tip = int(np.where(both.any(axis=0))[0][0])           # leftmost shared column
+    tip = (float(xs[j_tip]), float(np.mean(ys[both[:, j_tip]])))
+    j_front = int(np.argmin(np.abs(xs - frames.base_pose("UR5e_A")[0][0])))
+    arc_a = float(ys[np.where(both[:, j_front])[0][0]])      # lens edge in front of A
+    print(f"[workspace] lens left tip ({tip[0]:+.2f}, {tip[1]:.2f}); "
+          f"arc in front of A at y = {arc_a:.2f}")
     out = []
     for size in np.round(np.linspace(min_size, max_size, n_sizes), 2):
         out.append((float(size), "center", CENTER_XY))
@@ -257,6 +270,13 @@ def conditions(ws, n_sizes=5, min_size=0.12):
                     (round(float(x0 + size / 2), 3), round(float(y0 + size / 2), 3))))
         lx, ly = leftmost_center(ws["both"] & ws["free"], xs, ys, size)
         out.append((float(size), "left", (round(lx, 3), round(ly, 3))))
+        out.append((float(size), "tip_center", (round(tip[0], 3), round(tip[1], 3))))
+        # Left edge at tip - size/4: the left quarter of the board is out.
+        out.append((float(size), "tip_quarter",
+                    (round(tip[0] + size / 4, 3), round(tip[1], 3))))
+        # A-side edge at arc - size/4: the quarter nearest A is out.
+        out.append((float(size), "front_A_quarter",
+                    (round(float(xs[j_front]), 3), round(arc_a + size / 4, 3))))
     return out
 
 
@@ -272,7 +292,7 @@ if __name__ == "__main__":
     for size, where, (x, y) in conds:
         params = {"board_size_m": size, "board_center_xy": [x, y],
                   "lighting_condition": "level_1.00"}
-        print(f"    {size:.2f} m {where:6s} view height {view_height(size):.3f} m  "
+        print(f"    {size:.2f} m {where:15s} view height {view_height(size):.3f} m  "
               f"{json.dumps(params)}")
     draw(ws, OUT_DIR / "workspace.png", [((x, y), size) for size, _, (x, y) in conds])
     print(f"[workspace] wrote {OUT_DIR / 'workspace.png'}")
