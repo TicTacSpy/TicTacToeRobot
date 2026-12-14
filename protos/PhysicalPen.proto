@@ -1,0 +1,84 @@
+#VRML_SIM R2025a utf8
+# A pen the gripper picks up (W8). It is its own small Robot, because Webots
+# only draws ink from a Pen device of a robot. Its controller (pen_ink) turns
+# the ink on once; a Pen only leaves ink within maxDistance (1 cm) of a
+# textured surface, so it draws only when the arm lowers it to the board.
+#
+# Origin = pen tip, writing along -z: with rotation 0 0 1 0 it stands
+# tip-down. 95 mm long, 10 mm thick, 20 g. contactMaterial "pen" (the
+# world's ContactProperties set its friction with the gripper pads).
+# The Supervisor finds it by its DEF name (PEN_A / PEN_B).
+
+PROTO PhysicalPen [
+  field SFVec3f    translation 0 0 0
+  field SFRotation rotation    0 0 1 0
+  field SFString   name        "pen"           # robot name, also printed by pen_ink
+  field SFColor    color       0.8 0 0         # body
+  field SFColor    inkColor    1 0 0
+  field SFString   controller  "pen_ink"
+]
+{
+  Robot {
+    translation IS translation
+    rotation IS rotation
+    name IS name
+    controller IS controller
+    children [
+      Pen {
+        name "pen"
+        inkColor IS inkColor
+        inkDensity 1
+        leadSize 0.005
+        maxDistance 0.01
+        write FALSE
+      }
+      # Cone tip: apex at the origin, pointing along -z.
+      Pose {
+        translation 0 0 0.0075
+        rotation 1 0 0 3.141593
+        children [
+          Shape {
+            appearance DEF PEN_LOOK PBRAppearance {
+              baseColor IS color
+              roughness 0.5
+              metalness 0
+            }
+            geometry Cone {
+              bottomRadius 0.005
+              height 0.015
+            }
+          }
+        ]
+      }
+      Pose {
+        translation 0 0 0.055
+        children [
+          Shape {
+            appearance USE PEN_LOOK
+            geometry Cylinder {
+              height 0.08
+              radius 0.005
+            }
+          }
+        ]
+      }
+    ]
+    contactMaterial "pen"
+    boundingObject Pose {
+      translation 0 0 0.0485
+      children [
+        Cylinder {
+          height 0.093
+          radius 0.005
+        }
+      ]
+    }
+    physics Physics {
+      density -1
+      mass 0.02
+      centerOfMass [
+        0 0 0.05
+      ]
+    }
+  }
+}

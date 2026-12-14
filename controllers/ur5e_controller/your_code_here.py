@@ -1,9 +1,16 @@
 import numpy as np
-from computer_vision import ComputerVision
-from inverse_kinematics import InverseKinematics
-from kinematic_helpers import *
 from scipy.spatial.transform import Rotation as R
-from trajectory_generation import TrajectoryGeneration
+
+from controllers.ur5e_controller.robotics_functions.computer_vision import (
+    ComputerVision,
+)
+from controllers.ur5e_controller.robotics_functions.inverse_kinematics import (
+    InverseKinematics,
+)
+from controllers.ur5e_controller.robotics_functions.kinematic_helpers import *
+from controllers.ur5e_controller.robotics_functions.trajectory_generation import (
+    TrajectoryGeneration,
+)
 
 
 # This is the starter class you can modify with whatever methods/members you might need!

@@ -11,3 +11,11 @@ controllers/*/runtime.ini
 
 # macOS
 .DS_Store
+
+# Webots per-user UI state and auto-generated world thumbnails
+# (regenerated whenever Webots opens or saves a world)
+worlds/.*.wbproj
+worlds/.*.jpg
+
+# Frames and CSVs written by tests / experiments (regenerate by running them)
+output/

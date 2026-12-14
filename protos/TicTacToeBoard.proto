@@ -1,0 +1,50 @@
+#VRML_SIM R2025a utf8
+# template language: javascript
+# Tic-tac-toe drawing board: a white square with a black 3x3 grid.
+#
+# `size` sets the side length of BOTH the visible Plane and the bounding Box,
+# so changing it (e.g. from a Supervisor in Experiment 1) keeps the drawable
+# area matched to what is shown. The Pen's ray hits the bounding object, and
+# its ink lands on the texture, so the board needs both.
+# Changing `size` regenerates the node, which also clears any ink.
+
+PROTO TicTacToeBoard [
+  field SFVec3f    translation 0 0 0
+  field SFRotation rotation    0 0 1 0
+  field SFString   name        "board"
+  field SFFloat    size        0.24                                   # side length (m); cells are size / 3
+  field MFString   textureUrl  ["../worlds/textures/board_grid.png"]  # relative to this file
+]
+{
+  %< const s = fields.size.value; >%
+  Solid {
+    translation IS translation
+    rotation IS rotation
+    name IS name
+    children [
+      Shape {
+        # PBRAppearance: the world has no Light nodes, only the background's
+        # image-based lighting, which lights PBR materials only.
+        appearance PBRAppearance {
+          baseColorMap ImageTexture {
+            url IS textureUrl
+          }
+          roughness 1
+          metalness 0
+        }
+        geometry Plane {
+          size %<= s >% %<= s >%
+        }
+      }
+    ]
+    # Thin box whose top face is flush with the Plane. No physics: static.
+    boundingObject Pose {
+      translation 0 0 -0.0005
+      children [
+        Box {
+          size %<= s >% %<= s >% 0.001
+        }
+      ]
+    }
+  }
+}

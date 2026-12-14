@@ -1,5 +1,5 @@
 import numpy as np
-from kinematic_helpers import *
+from controllers.ur5e_controller.robotics_functions.kinematic_helpers import *
 from scipy.spatial.transform import Rotation as R
 
 
