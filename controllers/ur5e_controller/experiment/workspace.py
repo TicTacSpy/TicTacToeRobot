@@ -19,7 +19,9 @@ shared workspace; SIZES evenly from 0.12 m up to the rectangle's short
 side; each size at two positions:
   "center": midway between the two arms (and their cameras), (0, 2.75);
   "corner": the rectangle's corner on A's (red) side, to A's left (world -x),
-            the board's corner on the rectangle's corner.
+            the board's corner on the rectangle's corner;
+  "left":   as far left (world -x) as the board fits in the shared
+            workspace (the lens, not the rectangle), nearest y = 2.75.
 
     .venv/bin/python -m controllers.ur5e_controller.experiment.workspace
 
@@ -215,8 +217,32 @@ def largest_rectangle(mask):
 CENTER_XY = (0.0, 2.75)          # midway between the bases (0, 2.2) and (0, 3.3)
 
 
+def leftmost_center(allowed, xs, ys, size, y_pref=CENTER_XY[1]):
+    """Centre (x, y) on the grid with the smallest x where a size x size
+    board lies entirely in `allowed`; ties go to the y nearest y_pref."""
+    half = size / 2 + 1e-9
+    best = None
+    for i, y in enumerate(ys):
+        rows = np.where(np.abs(ys - y) <= half)[0]
+        if ys[rows[0]] > y - half + GRID or ys[rows[-1]] < y + half - GRID:
+            continue                                 # square runs off the grid
+        band = allowed[rows].all(axis=0)             # columns free over the whole height
+        for j, x in enumerate(xs):
+            if best is not None and x > best[0]:
+                break
+            cols = np.where(np.abs(xs - x) <= half)[0]
+            if xs[cols[0]] > x - half + GRID or xs[cols[-1]] < x + half - GRID:
+                continue
+            if band[cols].all():
+                key = (x, abs(y - y_pref))
+                if best is None or key < (best[0], abs(best[1] - y_pref)):
+                    best = (float(x), float(y))
+                break
+    return best
+
+
 def conditions(ws, n_sizes=5, min_size=0.12):
-    """Experiment 1: [(size, position name, (x, y))] for n_sizes sizes x 2 positions."""
+    """Experiment 1: [(size, position name, (x, y))] for n_sizes sizes x 3 positions."""
     xs, ys = ws["xs"], ws["ys"]
     i0, i1, j0, j1 = largest_rectangle(ws["both"])
     x0, x1, y0, y1 = xs[j0], xs[j1], ys[i0], ys[i1]
@@ -229,6 +255,8 @@ def conditions(ws, n_sizes=5, min_size=0.12):
         # A is at low y: the rectangle's A-side edge is y0; A's left is -x.
         out.append((float(size), "corner",
                     (round(float(x0 + size / 2), 3), round(float(y0 + size / 2), 3))))
+        lx, ly = leftmost_center(ws["both"] & ws["free"], xs, ys, size)
+        out.append((float(size), "left", (round(lx, 3), round(ly, 3))))
     return out
 
 
