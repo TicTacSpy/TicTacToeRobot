@@ -14,9 +14,11 @@ The shared workspace is where both arms can draw. A board of side s fits
 at centre c if its whole square lies in the shared workspace, inside the
 table, and clear of the pen holders.
 
-Experiment 1 conditions: the largest axis-aligned rectangle inside the
-shared workspace; SIZES evenly from 0.12 m up to the rectangle's short
-side; each size at two positions:
+Experiment 1 conditions: three sizes, the largest board the wrist camera
+sees whole from the usual view pose (CAMERA_MAX_BOARD; the view pose is
+not raised for the experiment), 2/3 and 1/3 of it; each size at six
+positions (the "corner" uses the largest axis-aligned rectangle inside
+the shared workspace):
   "center": midway between the two arms (and their cameras), (0, 2.75);
   "corner": the rectangle's corner on A's (red) side, to A's left (world -x),
             the board's corner on the rectangle's corner;
@@ -44,7 +46,7 @@ import numpy as np
 from controllers.ur5e_controller import frames
 from controllers.ur5e_controller.experiment.pen_test import LIFT, PEN_GAP, PenTest
 from controllers.ur5e_controller.robotics_functions.view_pose import (
-    NOMINAL_BOARD, VIEW_TIP_OFFSET,
+    NOMINAL_BOARD, PX_PER_M, VIEW_TIP_OFFSET,
 )
 
 OUT_DIR = Path(__file__).resolve().parents[3] / "output" / "experiments"
@@ -222,6 +224,13 @@ def largest_rectangle(mask):
 
 CENTER_XY = (0.0, 2.75)          # midway between the bases (0, 2.2) and (0, 3.3)
 
+# Largest board the camera sees whole at the usual view pose (pen tip
+# 0.25 m above the board, camera ~0.43 m): the board is centred at x = 263 px
+# and the fingers cover x > ~495 px, so ~410 px leaves a margin on every
+# side; PX_PER_M px per metre on the board plane -> 0.319 m, rounded down.
+CAMERA_MAX_BOARD = np.floor(410.0 / PX_PER_M * 100) / 100       # 0.31 m
+SIZE_FRACTIONS = (1.0, 2 / 3, 1 / 3)
+
 
 def leftmost_center(allowed, xs, ys, size, y_pref=CENTER_XY[1]):
     """Centre (x, y) on the grid with the smallest x where a size x size
@@ -247,14 +256,14 @@ def leftmost_center(allowed, xs, ys, size, y_pref=CENTER_XY[1]):
     return best
 
 
-def conditions(ws, n_sizes=5, min_size=0.12):
-    """Experiment 1: [(size, position name, (x, y))] for n_sizes sizes x 6 positions."""
+def conditions(ws, max_size=CAMERA_MAX_BOARD, fractions=SIZE_FRACTIONS):
+    """Experiment 1: [(size, position name, (x, y))] for each size
+    (max_size * fraction, to the cm) x 6 positions."""
     xs, ys = ws["xs"], ws["ys"]
     i0, i1, j0, j1 = largest_rectangle(ws["both"])
     x0, x1, y0, y1 = xs[j0], xs[j1], ys[i0], ys[i1]
     print(f"[workspace] largest rectangle: x {x0:+.2f}..{x1:+.2f} ({x1 - x0:.2f} m), "
           f"y {y0:.2f}..{y1:.2f} ({y1 - y0:.2f} m)")
-    max_size = np.floor(min(x1 - x0, y1 - y0) * 100) / 100
     both = ws["both"]
     j_tip = int(np.where(both.any(axis=0))[0][0])           # leftmost shared column
     tip = (float(xs[j_tip]), float(np.mean(ys[both[:, j_tip]])))
@@ -263,7 +272,7 @@ def conditions(ws, n_sizes=5, min_size=0.12):
     print(f"[workspace] lens left tip ({tip[0]:+.2f}, {tip[1]:.2f}); "
           f"arc in front of A at y = {arc_a:.2f}")
     out = []
-    for size in np.round(np.linspace(min_size, max_size, n_sizes), 2):
+    for size in np.round(max_size * np.array(fractions), 2):
         out.append((float(size), "center", CENTER_XY))
         # A is at low y: the rectangle's A-side edge is y0; A's left is -x.
         out.append((float(size), "corner",
@@ -283,8 +292,6 @@ def conditions(ws, n_sizes=5, min_size=0.12):
 if __name__ == "__main__":
     import json
 
-    from controllers.ur5e_controller.robotics_functions.view_pose import view_height
-
     ws = load() if (OUT_DIR / "workspace.npz").exists() else compute()
     describe(ws)
     conds = conditions(ws)
@@ -292,7 +299,7 @@ if __name__ == "__main__":
     for size, where, (x, y) in conds:
         params = {"board_size_m": size, "board_center_xy": [x, y],
                   "lighting_condition": "level_1.00"}
-        print(f"    {size:.2f} m {where:15s} view height {view_height(size):.3f} m  "
+        print(f"    {size:.2f} m {where:15s} "
               f"{json.dumps(params)}")
     draw(ws, OUT_DIR / "workspace.png", [((x, y), size) for size, _, (x, y) in conds])
     print(f"[workspace] wrote {OUT_DIR / 'workspace.png'}")
