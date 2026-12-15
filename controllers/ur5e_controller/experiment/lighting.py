@@ -29,19 +29,43 @@ experiment); the change is seen by every camera in the world.
     light.reset()
 """
 
+import math
+
 # DirectionalLight fields set_light() may change, with their Webots field type.
 LIGHT_FIELDS = {"direction": "SFVec3f", "color": "SFColor", "castShadows": "SFBool", "on": "SFBool"}
 
+def _tilted(degrees):
+    """Light direction tilted `degrees` from straight down, toward world +x."""
+    a = math.radians(degrees)
+    return [round(math.sin(a), 4), 0.0, round(-math.cos(a), 4)]
+
+
 LIGHT_CONDITIONS = {
+    # Brightness (SPEC 6, Experiment 2, H1-H4), a log scale around 1.
+    # level_0.00 turns the light off: only the background light is left.
+    "level_0.00": (0.0, {}),
+    "level_0.10": (0.10, {}),
     "level_0.25": (0.25, {}),
     "level_0.50": (0.50, {}),
     "level_1.00": (None, {}),
     "level_1.50": (1.50, {}),
     "level_2.00": (2.00, {}),
-    "shadows": (None, {"castShadows": True}),
+    "level_4.00": (4.00, {}),
+    "level_6.00": (6.00, {}),
+    "level_8.00": (8.00, {}),
+    # Light colour (H5-H7).
     "warm": (None, {"color": [1.0, 0.6, 0.3]}),
     "cool": (None, {"color": [0.4, 0.6, 1.0]}),
-    "oblique": (None, {"direction": [0.8, 0.0, -0.6]}),
+    "red": (None, {"color": [1.0, 0.0, 0.0]}),
+    "green": (None, {"color": [0.0, 1.0, 0.0]}),
+    "blue": (None, {"color": [0.0, 0.0, 1.0]}),
+    # Direction and shadows (H8, H9): angle from straight down.
+    "shadows": (None, {"castShadows": True}),
+    "oblique": (None, {"direction": [0.8, 0.0, -0.6]}),      # ~37 deg (W6)
+    "angle_30": (None, {"direction": _tilted(30)}),
+    "angle_60": (None, {"direction": _tilted(60)}),
+    "angle_75": (None, {"direction": _tilted(75)}),
+    "angle_60_shadows": (None, {"direction": _tilted(60), "castShadows": True}),
 }
 
 

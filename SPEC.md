@@ -289,19 +289,53 @@ OVER <X|O|draw>            # game over
 
 Both experiments run **automatically** (Supervisor sets the condition → robots play or perceive → results are appended to a CSV), so they are repeatable.
 
-### Experiment 1 — Board size
-- **Hypothesis:** cell detection and drawing accuracy stay high across board sizes within the reachable workspace and fall off at the edges.
-- **Variable:** board side length, e.g. 0.18 / 0.24 / 0.30 m (3 levels). Add more if time allows.
-- **Trials:** about 5 per level, each with a random board state or a few moves.
-- **Metrics:** (a) cell-state classification accuracy (perception vs. the true board); (b) drawing error: distance in mm between the mark's center and the cell center, from the Supervisor/FK.
-- **Output:** `experiments/board_size.csv`: `size, trial, cells_correct, draw_err_mm`
+### Experiment 1 — Board size and position
+- **Setup:** `experiment/workspace.py` maps, offline, where both arms can draw (IK on a 1 cm grid, pen straight down). The shared area is a lens, x −0.72..+0.72, y 2.39..3.11; its largest axis-aligned rectangle is x −0.44..+0.44, y 2.51..2.99.
+- **Variables:** board size 0.31 m (the largest the camera sees whole from the usual view pose; the view pose is not raised), 0.21 m (2/3) and 0.10 m (1/3); six positions each: `center` (midway between the arms), `corner` (rectangle corner on A's side, A's left), `left` (as far left as the board fits), and three out of bounds on purpose: `tip_center` (centre on the lens's left tip), `tip_quarter` (1/4 of the width past it) and `front_A_quarter` (1/4 of the depth past the lens toward A). 18 games. Set with `board_size_m` and `board_center_xy` in `test_world_parameters.json`.
+- **Hypotheses**
+  - **S1** Inside the shared area (`center`, `corner`, `left`), both arms find the board and draw all 9 cells at every size (offline IK reaches every point).
+  - **S2** The board-size error in mm grows with the board, but the relative error stays about the same (a fixed pixel error is more mm on a bigger board).
+  - **S3** At 0.31 m, the board sits about 27 px from the image limits, so the board is sometimes not found or needs a retry.
+  - **S4** At 0.10 m, the board is found, but the marks (~2.3 cm) run into the grid lines. The mark reader skips a 15 % margin per cell, so some marks may be missed.
+  - **S5** Out of bounds (`tip_center`, `tip_quarter`, `front_A_quarter`), cells outside the shared area are not drawn or are drawn in the wrong place. A failed IK is not detected, so the arm may also move strangely or hit something.
+  - **S6** At `tip_center`, the game may already fail at the look: the view pose may be out of reach, or the camera may not see the whole board (it is farthest from B).
+- **Metrics:** `vision_log.csv` (board found, centre / size error, marks correct), stroke completeness from the end-of-game screenshot, pen gap from the console.
 
 ### Experiment 2 — Lighting
-- **Hypothesis:** HSV thresholds hold up across lighting levels; the original BGR thresholds do not.
-- **Variable:** light intensity, e.g. 0.3 / 0.6 / 1.0 / 1.5 (4 levels). Optional: a slightly warm or cold light color.
-- **Trials:** a fixed set of pre-drawn board states × each level.
-- **Metric:** cell classification accuracy, **HSV vs. BGR**. This doubles as a "compare two implementations" result.
-- **Output:** `experiments/lighting.csv`: `intensity, method, trial, cells_correct`
+The game uses light in two places: **finding the board** (grayscale, Canny with fixed thresholds 50 / 150, then contours: needs *brightness contrast*) and **reading the marks** (HSV, S > 100 and V > 50, red / blue hue: needs *colour*). **Drawing** never uses the camera; light can only affect it through a wrong board estimate.
+
+**Hypotheses**
+- **H1** Dim light: the board is lost first, below about 20 % image brightness (edge strength scales with brightness; fixed Canny thresholds).
+- **H2** Dim light: marks are missed when the ink's V drops below 50. Whether H1 or H2 fails first is measured.
+- **H3** Bright light: the table washes out toward white, the board's outline is lost and only a cell (or the Hough grid) is found.
+- **H4** Bright light: the ink loses saturation (S < 100), so marks are missed.
+- **H5** Warm and cool light do not change the result.
+- **H6** Pure-colour light: the board is still found (grayscale), but marks are misread: red light → every cell X, blue → every cell O, green → no marks.
+- **H7** Pure blue light may also lose the board (blue weighs 0.11 in grayscale, so the image is effectively dark).
+- **H8** Shadows: cells in shadow are misread, and a hard shadow edge can cut the board's outline.
+- **H9** Oblique light behaves like dimming (light on the table ∝ cos of the angle).
+- **H10** Uneven light (a spotlight) and fog do not matter much (Canny is local).
+- **H11** Light does not change drawing quality (pen gap, complete strokes); drawing goes wrong only when the board is lost **and** is not where the robots expect it.
+
+**Conditions** (0.24 m board, one full `turn_test` game each; `lighting_condition` in `test_world_parameters.json`):
+1. Brightness: `level` 0.00 / 0.25 / 1.00 / 4.00 / 8.00, then one more level between the last that works and the first that fails (H1–H4). `level_0.00` still has the background light.
+2. Colour: warm, cool, red, green, blue (H5–H7).
+3. Direction and shadows: light 30° / 60° / 75° from vertical, and 60° with shadows (H8, H9).
+4. Uneven light and fog: one oblique SpotLight; Fog with 3 m and 1 m visibility (H10).
+5. Drawing: one failing condition from each of 1–3, with the board moved 3 cm from where the robots are told it is (H11).
+About 20 games.
+
+**Metrics.** These come from `vision_log.csv` (one row per look, with a `lighting` column):
+- board found;
+- centre / size / yaw error;
+- `edge_strength`;
+- marks correct, and which cells are wrong (`seen` vs `logged`).
+
+Measured offline from the saved wrist-camera frames:
+- board and table gray level, so results can be plotted against real image brightness (the light level is not the image brightness, because the background light stays on);
+- HSV vs BGR thresholds on the same frames.
+
+The game also saves an end-of-game 3D screenshot (`exportImage`) for stroke quality and the slides. Each hypothesis has a prediction that can fail; a wrong prediction is a result too (e.g. if `level_0.25` still works because of the background light).
 
 **Notes from W6 (`light_test`, 2026-12-05).** Set conditions with `lighting.py` from one robot only. `set_level(k)` scales the light intensity (k = 1 is `intensity 3`); `set_light()` changes colour, direction and shadows. All of these keep the ink. Do **not** change the background `luminosity`: it wipes the ink. Measured with a simple HSV red/blue count at A's view pose (two dashes, normal ≈ 384 red / 387 blue px on the board):
 - Brightness 0.25×–2× (mean gray 85–182, 28 % saturated from 1.5×): the counts **on the board** do not change; in dim light the brown table counts as red in the **whole frame** (48,735 px at 0.25×).
