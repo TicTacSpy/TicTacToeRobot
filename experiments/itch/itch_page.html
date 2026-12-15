@@ -8,7 +8,7 @@
 <tr><td>S03</td><td>0.31 m</td><td>center</td><td>9/9</td><td>9/9</td><td>complete</td></tr>
 <tr><td>S04</td><td>0.31 m</td><td>corner</td><td>7/7</td><td>7/7</td><td>partly broken</td></tr>
 <tr><td>S05</td><td>0.10 m</td><td>center</td><td>8/8</td><td>8/8</td><td>complete</td></tr>
-<tr><td>S06</td><td>0.10 m</td><td>corner</td><td>5/5</td><td>5/5</td><td>partly broken</td></tr>
+<tr><td>S06</td><td>0.10 m</td><td>corner</td><td>5/5</td><td>5/5</td><td>almost none (dots)</td></tr>
 </table>
 <h3>S01: 0.21 m board, center</h3>
 <p><b>Setup:</b> 0.21 m board (cells 7.0 cm), centre (midway between the robots), centre at x = +0.000 m, y = 2.750 m; normal light.</p>
@@ -16,23 +16,23 @@
 <p style="border:2px dashed #c00;padding:8px;color:#c00;font-weight:bold">[ Upload picture here: 02_exp1_S01.jpg ]</p>
 <h3>S02: 0.21 m board, corner</h3>
 <p><b>Setup:</b> 0.21 m board (cells 7.0 cm), corner (A&#x27;s side of the shared workspace, to A&#x27;s left), centre at x = -0.335 m, y = 2.615 m; normal light.</p>
-<p><b>Result:</b> The camera found the board in 6 of 6 looks (centre error 0.37 mm on average) and read the marks correctly in 5 of 6. B&#x27;s blue O marks are unclear from the board centre toward B&#x27;s upper right (the cells nearest A and -x): centre O only half drawn, the O in cell (2,0) is a single dot. A&#x27;s camera missed that O at move 4 (camera saw an empty cell).</p>
+<p><b>Result:</b> The camera found the board in 6 of 6 looks (centre error 0.37 mm on average) and read the marks correctly in 5 of 6. The blue robot&#x27;s (B&#x27;s) Os got fainter toward the corner of the board farthest from B: the centre O was only half drawn and the O in the bottom-left cell (as seen by A) was a single dot. The camera missed that dot once and saw the cell as empty; because the robots play from what the camera sees, this misreading went into the game.</p>
 <p style="border:2px dashed #c00;padding:8px;color:#c00;font-weight:bold">[ Upload picture here: 03_exp1_S02.jpg ]</p>
 <h3>S03: 0.31 m board, center</h3>
 <p><b>Setup:</b> 0.31 m board (cells 10.3 cm), centre (midway between the robots), centre at x = +0.000 m, y = 2.750 m; normal light.</p>
-<p><b>Result:</b> The camera found the board in 9 of 9 looks (centre error 0.25 mm on average) and read the marks correctly in 9 of 9. Both robots drew all their marks cleanly.</p>
+<p><b>Result:</b> The camera found the board in 9 of 9 looks (centre error 0.25 mm on average) and read the marks correctly in 9 of 9. Both robots drew all their marks cleanly. The camera estimated the board 1-3 mm too small in every look.</p>
 <p style="border:2px dashed #c00;padding:8px;color:#c00;font-weight:bold">[ Upload picture here: 04_exp1_S03.jpg ]</p>
 <h3>S04: 0.31 m board, corner</h3>
 <p><b>Setup:</b> 0.31 m board (cells 10.3 cm), corner (A&#x27;s side of the shared workspace, to A&#x27;s left), centre at x = -0.285 m, y = 2.665 m; normal light.</p>
-<p><b>Result:</b> The camera found the board in 7 of 7 looks (centre error 0.37 mm on average) and read the marks correctly in 7 of 7. like S02, B&#x27;s blue O marks toward B&#x27;s upper right are drawn badly. A&#x27;s last frame: the O in cell (2,0) (nearest A, -x) is only broken dashes; the Os in (0,0) and (0,1) near B are complete. The camera still read every board correctly (7/7).</p>
+<p><b>Result:</b> The camera found the board in 7 of 7 looks (centre error 0.37 mm on average) and read the marks correctly in 7 of 7. As in S02, B&#x27;s O in the cell farthest from B (bottom left, as seen by A) came out as broken dashes, while its Os near B were complete. The camera still read every board correctly.</p>
 <p style="border:2px dashed #c00;padding:8px;color:#c00;font-weight:bold">[ Upload picture here: 05_exp1_S04.jpg ]</p>
 <h3>S05: 0.10 m board, center</h3>
 <p><b>Setup:</b> 0.10 m board (cells 3.3 cm), centre (midway between the robots), centre at x = +0.000 m, y = 2.750 m; normal light.</p>
-<p><b>Result:</b> The camera found the board in 8 of 8 looks (centre error 0.32 mm on average) and read the marks correctly in 8 of 8. Small board: marks crowded but clear; camera read every board (8/8). B (the winner) put its pen back; its end_B.png was saved 5 s after end_A.png. The 3D view was moved during this run, so the screenshots have another angle.</p>
+<p><b>Result:</b> The camera found the board in 8 of 8 looks (centre error 0.32 mm on average) and read the marks correctly in 8 of 8. The marks were crowded on the small board but clear, and every reading was correct.</p>
 <p style="border:2px dashed #c00;padding:8px;color:#c00;font-weight:bold">[ Upload picture here: 06_exp1_S05.jpg ]</p>
 <h3>S06: 0.10 m board, corner</h3>
 <p><b>Setup:</b> 0.10 m board (cells 3.3 cm), corner (A&#x27;s side of the shared workspace, to A&#x27;s left), centre at x = -0.390 m, y = 2.560 m; normal light.</p>
-<p><b>Result:</b> The camera found the board in 5 of 5 looks (centre error 0.6 mm on average) and read the marks correctly in 5 of 5. B&#x27;s blue marks were almost not drawn at all. A&#x27;s last frame: both of B&#x27;s Os, in (1,1) and (2,1), are a single blue dot each; A&#x27;s Xs are complete. The camera still counted the dots as O (5/5 looks correct), because on a 0.10 m board a dot is more than 2 % of a cell. The whole board lies near B&#x27;s reach limit.</p>
+<p><b>Result:</b> The camera found the board in 5 of 5 looks (centre error 0.6 mm on average) and read the marks correctly in 5 of 5. B&#x27;s marks were almost not drawn at all: both of its Os were a single blue dot, while A&#x27;s Xs were complete. The camera still counted the dots as Os, because on a 0.10 m board a dot covers more than 2 % of a cell. The whole board lies near the edge of B&#x27;s reach.</p>
 <p style="border:2px dashed #c00;padding:8px;color:#c00;font-weight:bold">[ Upload picture here: 07_exp1_S06.jpg ]</p>
 <h3>What we found</h3><ul>
 <li><b>Location matters more than size.</b> In the centre, every board size was drawn well. In the corner, the blue robot (B) failed to draw in the cells farthest from it, at the edge of its reach: one broken O at 0.21 m and 0.31 m, and almost no blue ink at 0.10 m, where the whole board lies near B's limit.</li>

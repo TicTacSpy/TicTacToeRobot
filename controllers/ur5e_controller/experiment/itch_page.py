@@ -56,6 +56,25 @@ EXP1_FINDINGS = [
     "so a correct reading does not mean the mark was drawn well.",
 ]
 
+# Public wording per run (results.csv notes are written for us, not for readers).
+RESULT_TEXT = {
+    "S01": "Both robots drew all their marks cleanly.",
+    "S02": ("The blue robot's (B's) Os got fainter toward the corner of the board farthest from B: "
+            "the centre O was only half drawn and the O in the bottom-left cell (as seen by A) was a "
+            "single dot. The camera missed that dot once and saw the cell as empty; because the robots "
+            "play from what the camera sees, this misreading went into the game."),
+    "S03": ("Both robots drew all their marks cleanly. The camera estimated the board 1-3 mm too "
+            "small in every look."),
+    "S04": ("As in S02, B's O in the cell farthest from B (bottom left, as seen by A) came out as "
+            "broken dashes, while its Os near B were complete. The camera still read every board "
+            "correctly."),
+    "S05": "The marks were crowded on the small board but clear, and every reading was correct.",
+    "S06": ("B's marks were almost not drawn at all: both of its Os were a single blue dot, while A's "
+            "Xs were complete. The camera still counted the dots as Os, because on a 0.10 m board a "
+            "dot covers more than 2 % of a cell. The whole board lies near the edge of B's reach."),
+}
+BLUE_MARKS = {"S06": "almost none (dots)"}
+
 
 # --------------------------------------------------------------------------
 def _fit_height(img, height):
@@ -122,7 +141,7 @@ def run_text(run):
     out = [f"The camera found the board in {run['found_n']} of {run['looks']} looks "
            f"(centre error {run['center_err_mean_mm']} mm on average) and read the marks "
            f"correctly in {run['marks_ok_n']} of {run['marks_checked']}."]
-    note = _clean_note(run.get("notes"))
+    note = RESULT_TEXT.get(run["id"]) or _clean_note(run.get("notes"))
     if note:
         out.append(note)
     return " ".join(out)
@@ -156,8 +175,8 @@ def build(results_dir=sr.RESULTS_DIR, out_dir=OUT_DIR):
                 "<th>Marks read correctly</th><th>Blue robot's marks</th></tr>")
     for k in size_ids:
         r = runs[k]
-        drawn = {"some_broken": "partly broken", "all": "complete", "none": "none drawn"}.get(
-            r.get("marks_complete", ""), "complete")
+        drawn = BLUE_MARKS.get(k) or {"some_broken": "partly broken", "all": "complete",
+                                      "none": "none drawn"}.get(r.get("marks_complete", ""), "complete")
         body.append(f"<tr><td>{k}</td><td>{float(r['board_size_m']):.2f} m</td>"
                     f"<td>{r.get('position', '')}</td><td>{r['found_n']}/{r['looks']}</td>"
                     f"<td>{r['marks_ok_n']}/{r['marks_checked']}</td><td>{drawn}</td></tr>")
