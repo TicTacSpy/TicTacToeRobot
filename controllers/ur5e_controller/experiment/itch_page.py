@@ -75,6 +75,76 @@ RESULT_TEXT = {
 }
 BLUE_MARKS = {"S06": "almost none (dots)"}
 
+EXP2_INTRO = (
+    "Our second experiment changed the lighting. It tested the robots' ability to perceive the "
+    "board and the state of the game, in particular to tell the red and blue marks apart, under "
+    "different light. Every run used the 0.21 m board in the centre, and run S01 from experiment 1 "
+    "(normal light) is the baseline. We changed one thing per run: the main light switched off, "
+    "the main light eight times brighter, a bluish light, a pure red light, and shadows switched "
+    "on. A dim light from the sky stays on in every run. As before, the robots played from what "
+    "their cameras saw."
+)
+LIGHT_TEXT = {
+    "level_1.00": "normal light",
+    "level_0.00": "main light off",
+    "level_8.00": "main light 8x brighter",
+    "cool": "bluish light",
+    "red": "pure red light",
+    "shadows": "shadows on (light straight down)",
+}
+GAME_SHORT = {
+    "S01": "normal",
+    "L01": "normal",
+    "L02": "normal",
+    "L03": "normal (red won in 5 moves)",
+    "L04": "false win for red at once; no marks drawn",
+    "L05": "normal; one look missed the board",
+}
+EXP2_RESULT_TEXT = {
+    "L01": ("With the main light off, the camera image was about half as bright as normal (mean "
+            "gray 63 instead of 140); the dim sky light kept it from going black. The board's "
+            "outline was weaker but still clear, and every mark was read correctly."),
+    "L02": ("With the main light eight times stronger, the image was heavily over-exposed: about "
+            "three quarters of the pixels were pure white, and the white board blended into the "
+            "bright table. The black grid lines stayed dark, so the board was still found every "
+            "time, and the paler red and blue marks were still read correctly."),
+    "L03": ("Under bluish light the white board looked light blue. We expected the blue Os to "
+            "blend into it, but they stayed a much deeper blue than the board, and every mark was "
+            "read correctly. The red robot won after five moves (top row)."),
+    "L04": ("Under pure red light the white board looked pink, and the camera's test for red ink "
+            "(a strongly coloured red pixel) matched the whole board. On its very first look, "
+            "robot A read the empty board as nine Xs. Because the robots play from what the camera "
+            "sees, the game ended at once with a false win for red, and neither robot drew a single "
+            "mark. The board itself was still located to within half a millimetre: the failure is "
+            "in telling the ink from the board, not in finding the board."),
+    "L05": ("With shadows on, the arm's shadow fell across the lower-right corner of the board in "
+            "every look and cut through the board's outline. Once (robot B, before move 3) the "
+            "camera did not find the board at all; a second look did. The board size was "
+            "underestimated by 1.5 mm on average, about four times the error in normal light. The "
+            "red X and blue O inside the shadow were darker but still read correctly. (We first "
+            "tried light at 60 degrees from vertical, but then the shadows fell beside the board, "
+            "so we used light from straight above.)"),
+}
+# The camera picture that shows a run best, when it is not B's last look.
+KEY_FRAME = {"L05": ("move3_B_try1.png", "B's camera, board not found")}
+A_CAPTION = {"L04": "A's camera: empty board read as 9 Xs"}
+EXP2_FINDINGS = [
+    "<b>The colour of the light mattered most.</b> Red light made the whole white board look like "
+    "red ink, and the game ended with a false win before anything was drawn. Bluish light did not "
+    "cause the matching problem for the blue marks, because the blue ink stayed far more strongly "
+    "coloured than the tinted board.",
+    "<b>Shadows came second.</b> A shadow edge across the board's outline made the camera miss "
+    "the board once and quadrupled the size error, although the marks in the shadow were still "
+    "read.",
+    "<b>Brightness alone did little.</b> From the main light off to eight times brighter, the "
+    "board was found and every mark read, because black lines on a white board keep their contrast "
+    "when everything gets darker or brighter. Our darkest run was not fully dark: the sky light "
+    "stays on.",
+    "<b>Light never changed the drawing.</b> The pen's ink depends only on where the pen touches "
+    "the board, so every robot drew normally; drawing problems came from the board's position "
+    "(experiment 1), not from the light.",
+]
+
 
 # --------------------------------------------------------------------------
 def _fit_height(img, height):
@@ -89,13 +159,19 @@ def _labelled(img, caption, height=420):
     return np.vstack([img, bar])
 
 
-def panel(run, title, path):
-    """One JPG for a run: title, then position map | end of game | A's last look."""
+def _last(folder, robot):
+    shots = [p for p in sr.frames(folder) if f"_{robot}" in p.name and "_try" not in p.name]
+    return shots[-1] if shots else None
+
+
+def panel(run, title, path, parts=None):
+    """One JPG for a run: title, then the pictures side by side (by default
+    position map | end of game | A's last look)."""
     folder = Path(run["folder"])
-    a_frames = [p for p in sr.frames(folder) if "_A" in p.name]
-    parts = [("Board position", folder / "workspace.png"),
-             ("End of the game", sr.end_image(folder)),
-             ("A's camera, last look", a_frames[-1] if a_frames else None)]
+    if parts is None:
+        parts = [("Board position", folder / "workspace.png"),
+                 ("End of the game", sr.end_image(folder)),
+                 ("A's camera, last look", _last(folder, "A"))]
     tiles = []
     for caption, src in parts:
         img = cv2.imread(str(src)) if src and Path(src).exists() else None
@@ -127,6 +203,33 @@ def overview(runs, ids, path):
     cv2.imwrite(str(path), img, [cv2.IMWRITE_JPEG_QUALITY, JPG_QUALITY])
 
 
+def light_grid(runs, ids, path, cols=3):
+    """A's first look (the empty board) under every light, in a grid."""
+    tiles = []
+    for k in ids:
+        first = sorted(Path(runs[k]["folder"]).glob("move0_A*.png"))
+        img = cv2.imread(str(first[0])) if first else None
+        if img is not None:
+            light = LIGHT_TEXT.get(runs[k]["lighting_condition"], runs[k]["lighting_condition"])
+            tiles.append(_labelled(img, f"{k}: {light}", height=360))
+    blank = np.full_like(tiles[0], 255)
+    tiles += [blank] * (-len(tiles) % cols)
+    gap_v = np.full((tiles[0].shape[0], 12, 3), 255, np.uint8)
+    rows = []
+    for i in range(0, len(tiles), cols):
+        row = tiles[i]
+        for t in tiles[i + 1:i + cols]:
+            row = np.hstack([row, gap_v, t])
+        rows.append(row)
+    gap_h = np.full((12, rows[0].shape[1], 3), 255, np.uint8)
+    out = rows[0]
+    for r in rows[1:]:
+        out = np.vstack([out, gap_h, r])
+    out = cv2.resize(out, (WIDTH, int(out.shape[0] * WIDTH / out.shape[1])),
+                     interpolation=cv2.INTER_AREA)
+    cv2.imwrite(str(path), out, [cv2.IMWRITE_JPEG_QUALITY, JPG_QUALITY])
+
+
 # --------------------------------------------------------------------------
 def _clean_note(note):
     """The runner's note without the 'Runner:' prefix."""
@@ -136,12 +239,12 @@ def _clean_note(note):
     return note
 
 
-def run_text(run):
+def run_text(run, texts=RESULT_TEXT):
     """Two or three sentences on one run."""
     out = [f"The camera found the board in {run['found_n']} of {run['looks']} looks "
            f"(centre error {run['center_err_mean_mm']} mm on average) and read the marks "
            f"correctly in {run['marks_ok_n']} of {run['marks_checked']}."]
-    note = RESULT_TEXT.get(run["id"]) or _clean_note(run.get("notes"))
+    note = texts.get(run["id"]) or _clean_note(run.get("notes"))
     if note:
         out.append(note)
     return " ".join(out)
@@ -150,6 +253,54 @@ def run_text(run):
 def placeholder(name):
     return (f'<p style="border:2px dashed #c00;padding:8px;color:#c00;font-weight:bold">'
             f'[ Upload picture here: {html.escape(name)} ]</p>')
+
+
+def exp2_section(runs, ids, out_dir, pics):
+    """Experiment 2 (lighting): intro, light grid, table, one part per run, findings.
+    `ids` starts with the baseline S01 when it exists. Appends picture names to `pics`."""
+    body = ["<h2>Experiment 2: Lighting</h2>", f"<p>{html.escape(EXP2_INTRO)}</p>"]
+    name = f"{len(pics) + 1:02d}_exp2_overview.jpg"
+    light_grid(runs, ids, out_dir / name)
+    pics.append(name)
+    body.append(placeholder(name))
+    body.append("<p><i>Robot A's first look at the empty board under each light, as its wrist "
+                "camera saw it. The dark shape on the right is A's gripper holding its pen.</i></p>")
+
+    body.append("<table border=\"1\" cellpadding=\"4\" cellspacing=\"0\">"
+                "<tr><th>Run</th><th>Light</th><th>Image brightness (0-255)</th>"
+                "<th>Board found</th><th>Marks read correctly</th><th>Game</th></tr>")
+    for k in ids:
+        r = runs[k]
+        light = LIGHT_TEXT.get(r["lighting_condition"], r["lighting_condition"])
+        run_name = f"{k} (baseline)" if k.startswith("S") else k
+        body.append(f"<tr><td>{run_name}</td><td>{html.escape(light)}</td>"
+                    f"<td>{r['image_gray']:.0f}</td><td>{r['found_n']}/{r['looks']}</td>"
+                    f"<td>{r['marks_ok_n']}/{r['marks_checked']}</td>"
+                    f"<td>{html.escape(GAME_SHORT.get(k, ''))}</td></tr>")
+    body.append("</table>")
+
+    for k in [k for k in ids if k.startswith("L")]:
+        r = runs[k]
+        folder = Path(r["folder"])
+        light = LIGHT_TEXT.get(r["lighting_condition"], r["lighting_condition"])
+        body.append(f"<h3>{k}: {html.escape(light)}</h3>")
+        body.append(f"<p><b>Setup:</b> {float(r['board_size_m']):.2f} m board in the centre; "
+                    f"{html.escape(light)}.</p>")
+        body.append(f"<p><b>Result:</b> {html.escape(run_text(r, EXP2_RESULT_TEXT))}</p>")
+        third = KEY_FRAME.get(k)
+        third = ((third[1], folder / third[0]) if third
+                 else ("B's camera, last look", _last(folder, "B")))
+        parts = [("End of the game", sr.end_image(folder)),
+                 (A_CAPTION.get(k, "A's camera, last look"), _last(folder, "A")), third]
+        name = f"{len(pics) + 1:02d}_exp2_{k}.jpg"
+        panel(r, f"{k}: {light}", out_dir / name, parts)
+        pics.append(name)
+        body.append(placeholder(name))
+
+    body.append("<h3>What we found</h3><ul>")
+    body += [f"<li>{f}</li>" for f in EXP2_FINDINGS]
+    body.append("</ul>")
+    return body
 
 
 def build(results_dir=sr.RESULTS_DIR, out_dir=OUT_DIR):
@@ -199,6 +350,11 @@ def build(results_dir=sr.RESULTS_DIR, out_dir=OUT_DIR):
     body.append("<h3>What we found</h3><ul>")
     body += [f"<li>{f}</li>" for f in EXP1_FINDINGS]
     body.append("</ul>")
+
+    light_ids = [k for k in sorted(runs) if k.startswith("L")]
+    if light_ids:
+        body += exp2_section(runs, ["S01"] + light_ids if "S01" in runs else light_ids,
+                             out_dir, pics)
 
     page = ("<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
             "<title>TicTacToe Robot: experiment results</title></head>"

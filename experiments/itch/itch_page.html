@@ -38,4 +38,42 @@
 <li><b>Location matters more than size.</b> In the centre, every board size was drawn well. In the corner, the blue robot (B) failed to draw in the cells farthest from it, at the edge of its reach: one broken O at 0.21 m and 0.31 m, and almost no blue ink at 0.10 m, where the whole board lies near B's limit.</li>
 <li><b>The camera located the board within a millimetre</b> in every look (centre error below 0.8 mm). The size estimate was best for the 0.21 m board (0.1-0.2 % error) and worse for the smallest and largest boards (about 0.7-1 %), because the pixel correction was calibrated on a 0.24 m board.</li>
 <li><b>Reading the marks:</b> the camera misread one cell, the O that B drew as a single dot at 0.21 m in the corner. On the 0.10 m board even a dot fills enough of a cell to count as an O, so a correct reading does not mean the mark was drawn well.</li>
+</ul>
+<h2>Experiment 2: Lighting</h2>
+<p>Our second experiment changed the lighting. It tested the robots&#x27; ability to perceive the board and the state of the game, in particular to tell the red and blue marks apart, under different light. Every run used the 0.21 m board in the centre, and run S01 from experiment 1 (normal light) is the baseline. We changed one thing per run: the main light switched off, the main light eight times brighter, a bluish light, a pure red light, and shadows switched on. A dim light from the sky stays on in every run. As before, the robots played from what their cameras saw.</p>
+<p style="border:2px dashed #c00;padding:8px;color:#c00;font-weight:bold">[ Upload picture here: 08_exp2_overview.jpg ]</p>
+<p><i>Robot A's first look at the empty board under each light, as its wrist camera saw it. The dark shape on the right is A's gripper holding its pen.</i></p>
+<table border="1" cellpadding="4" cellspacing="0"><tr><th>Run</th><th>Light</th><th>Image brightness (0-255)</th><th>Board found</th><th>Marks read correctly</th><th>Game</th></tr>
+<tr><td>S01 (baseline)</td><td>normal light</td><td>140</td><td>8/8</td><td>8/8</td><td>normal</td></tr>
+<tr><td>L01</td><td>main light off</td><td>63</td><td>9/9</td><td>9/9</td><td>normal</td></tr>
+<tr><td>L02</td><td>main light 8x brighter</td><td>200</td><td>8/8</td><td>8/8</td><td>normal</td></tr>
+<tr><td>L03</td><td>bluish light</td><td>104</td><td>5/5</td><td>5/5</td><td>normal (red won in 5 moves)</td></tr>
+<tr><td>L04</td><td>pure red light</td><td>92</td><td>1/1</td><td>0/1</td><td>false win for red at once; no marks drawn</td></tr>
+<tr><td>L05</td><td>shadows on (light straight down)</td><td>126</td><td>8/9</td><td>8/8</td><td>normal; one look missed the board</td></tr>
+</table>
+<h3>L01: main light off</h3>
+<p><b>Setup:</b> 0.21 m board in the centre; main light off.</p>
+<p><b>Result:</b> The camera found the board in 9 of 9 looks (centre error 0.25 mm on average) and read the marks correctly in 9 of 9. With the main light off, the camera image was about half as bright as normal (mean gray 63 instead of 140); the dim sky light kept it from going black. The board&#x27;s outline was weaker but still clear, and every mark was read correctly.</p>
+<p style="border:2px dashed #c00;padding:8px;color:#c00;font-weight:bold">[ Upload picture here: 09_exp2_L01.jpg ]</p>
+<h3>L02: main light 8x brighter</h3>
+<p><b>Setup:</b> 0.21 m board in the centre; main light 8x brighter.</p>
+<p><b>Result:</b> The camera found the board in 8 of 8 looks (centre error 0.22 mm on average) and read the marks correctly in 8 of 8. With the main light eight times stronger, the image was heavily over-exposed: about three quarters of the pixels were pure white, and the white board blended into the bright table. The black grid lines stayed dark, so the board was still found every time, and the paler red and blue marks were still read correctly.</p>
+<p style="border:2px dashed #c00;padding:8px;color:#c00;font-weight:bold">[ Upload picture here: 10_exp2_L02.jpg ]</p>
+<h3>L03: bluish light</h3>
+<p><b>Setup:</b> 0.21 m board in the centre; bluish light.</p>
+<p><b>Result:</b> The camera found the board in 5 of 5 looks (centre error 0.25 mm on average) and read the marks correctly in 5 of 5. Under bluish light the white board looked light blue. We expected the blue Os to blend into it, but they stayed a much deeper blue than the board, and every mark was read correctly. The red robot won after five moves (top row).</p>
+<p style="border:2px dashed #c00;padding:8px;color:#c00;font-weight:bold">[ Upload picture here: 11_exp2_L03.jpg ]</p>
+<h3>L04: pure red light</h3>
+<p><b>Setup:</b> 0.21 m board in the centre; pure red light.</p>
+<p><b>Result:</b> The camera found the board in 1 of 1 looks (centre error 0.46 mm on average) and read the marks correctly in 0 of 1. Under pure red light the white board looked pink, and the camera&#x27;s test for red ink (a strongly coloured red pixel) matched the whole board. On its very first look, robot A read the empty board as nine Xs. Because the robots play from what the camera sees, the game ended at once with a false win for red, and neither robot drew a single mark. The board itself was still located to within half a millimetre: the failure is in telling the ink from the board, not in finding the board.</p>
+<p style="border:2px dashed #c00;padding:8px;color:#c00;font-weight:bold">[ Upload picture here: 12_exp2_L04.jpg ]</p>
+<h3>L05: shadows on (light straight down)</h3>
+<p><b>Setup:</b> 0.21 m board in the centre; shadows on (light straight down).</p>
+<p><b>Result:</b> The camera found the board in 8 of 9 looks (centre error 0.33 mm on average) and read the marks correctly in 8 of 8. With shadows on, the arm&#x27;s shadow fell across the lower-right corner of the board in every look and cut through the board&#x27;s outline. Once (robot B, before move 3) the camera did not find the board at all; a second look did. The board size was underestimated by 1.5 mm on average, about four times the error in normal light. The red X and blue O inside the shadow were darker but still read correctly. (We first tried light at 60 degrees from vertical, but then the shadows fell beside the board, so we used light from straight above.)</p>
+<p style="border:2px dashed #c00;padding:8px;color:#c00;font-weight:bold">[ Upload picture here: 13_exp2_L05.jpg ]</p>
+<h3>What we found</h3><ul>
+<li><b>The colour of the light mattered most.</b> Red light made the whole white board look like red ink, and the game ended with a false win before anything was drawn. Bluish light did not cause the matching problem for the blue marks, because the blue ink stayed far more strongly coloured than the tinted board.</li>
+<li><b>Shadows came second.</b> A shadow edge across the board's outline made the camera miss the board once and quadrupled the size error, although the marks in the shadow were still read.</li>
+<li><b>Brightness alone did little.</b> From the main light off to eight times brighter, the board was found and every mark read, because black lines on a white board keep their contrast when everything gets darker or brighter. Our darkest run was not fully dark: the sky light stays on.</li>
+<li><b>Light never changed the drawing.</b> The pen's ink depends only on where the pen touches the board, so every robot drew normally; drawing problems came from the board's position (experiment 1), not from the light.</li>
 </ul></body></html>
