@@ -174,9 +174,10 @@ def describe(ws):
             break
 
 
-def draw(ws, path, boards=()):
+def draw(ws, path, boards=(), title=""):
     """PNG of the table: A's reach red, B's blue, shared purple; holders
-    black; optional boards (center_xy, size) outlined in green."""
+    black; optional boards (center_xy, size) outlined in green; a single
+    board is drawn with its 3x3 grid (one experiment run)."""
     xs, ys = ws["xs"], ws["ys"]
     px = 4                                             # pixels per grid cell
     h, w = len(ys), len(xs)
@@ -198,7 +199,16 @@ def draw(ws, path, boards=()):
     for (cx, cy), s in boards:
         cv2.rectangle(img, to_px(cx - s / 2, cy + s / 2), to_px(cx + s / 2, cy - s / 2),
                       (0, 150, 0), 2)
+        if len(boards) == 1:                      # one run: white board with its grid
+            cv2.rectangle(img, to_px(cx - s / 2, cy + s / 2), to_px(cx + s / 2, cy - s / 2),
+                          (255, 255, 255), -1)
+            for k in range(4):
+                d = -s / 2 + k * s / 3
+                cv2.line(img, to_px(cx + d, cy - s / 2), to_px(cx + d, cy + s / 2), (0, 120, 0), 2)
+                cv2.line(img, to_px(cx - s / 2, cy + d), to_px(cx + s / 2, cy + d), (0, 120, 0), 2)
     cv2.putText(img, "+x ->", (10, h * px - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 2)
+    if title:
+        cv2.putText(img, title, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 2)
     cv2.imwrite(str(path), img)
 
 

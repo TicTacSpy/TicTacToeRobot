@@ -116,6 +116,20 @@ def image_gray(folder):
 
 
 # --------------------------------------------------------------------------
+def workspace_map(folder, run_id, center_xy, size):
+    """Save <folder>/workspace.png: this run's board in both arms' shared
+    workspace (experiment/workspace.py; its map is computed once if missing)."""
+    from controllers.ur5e_controller.experiment import workspace
+    path = Path(folder) / "workspace.png"
+    if path.exists() or center_xy is None or not size:
+        return path if path.exists() else None
+    if not (workspace.OUT_DIR / "workspace.npz").exists():
+        workspace.compute()
+    workspace.draw(workspace.load(), path, [(center_xy, size)],
+                   title=f"{run_id}: {size:.2f} m board at ({center_xy[0]:+.3f}, {center_xy[1]:.3f})")
+    return path
+
+
 def summarize_run(folder):
     """Metrics of one game folder from its vision_log.csv and frames."""
     rows = []
@@ -130,11 +144,16 @@ def summarize_run(folder):
     size_pct = [abs(e) / (1000 * s) * 100 for e, s in zip(size_err, sizes)
                 if e is not None and s]
     yaw = [_float(r.get("yaw_err_deg")) for r in rows]
+    xs = [_float(r.get("true_x")) for r in rows if _float(r.get("true_x")) is not None]
+    ys = [_float(r.get("true_y")) for r in rows if _float(r.get("true_y")) is not None]
+    true_size = next((s for s in sizes if s), "")
+    center_xy = (float(np.median(xs)), float(np.median(ys))) if xs and ys else None
+    workspace_map(folder, run_id, center_xy, true_size)
     return {
         "id": run_id,
         "folder": str(folder),
         "lighting_logged": next((r.get("lighting") for r in rows if r.get("lighting")), ""),
-        "true_size": next((s for s in sizes if s), ""),
+        "true_size": true_size,
         "looks": len(rows),
         "found_pct": _pct(found),
         "center_err_mean_mm": _mean(_float(r.get("center_err_mm")) for r in rows),
@@ -205,12 +224,15 @@ def _tile(path, height):
 
 
 def contact_sheet(runs, ids, labels, path, height=240):
-    """One row per run: label | end-of-game 3D view | last wrist frame of A."""
+    """One row per run: label | end-of-game 3D view | last wrist frame of A |
+    the board in the shared workspace."""
     lines = []
     for run_id, label in zip(ids, labels):
         folder = runs[run_id]["folder"]
         a_frames = [p for p in frames(folder) if "_A" in p.name]
-        tiles = [_tile(end_image(folder), height), _tile(a_frames[-1] if a_frames else None, height)]
+        ws_map = Path(folder) / "workspace.png"
+        tiles = [_tile(end_image(folder), height), _tile(a_frames[-1] if a_frames else None, height),
+                 _tile(ws_map if ws_map.exists() else None, height)]
         text = np.full((height, 260, 3), 255, np.uint8)
         for k, line in enumerate(label.split("\n")):
             cv2.putText(text, line, (10, 40 + 32 * k), cv2.FONT_HERSHEY_SIMPLEX,
