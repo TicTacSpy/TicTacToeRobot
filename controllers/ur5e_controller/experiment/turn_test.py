@@ -62,7 +62,10 @@ SEE_TICKS = 31      # wait at the view pose before taking the frame (0.5 s): the
 GAME_OUT_DIR = Path(__file__).resolve().parents[3] / "output" / "game"
 LOOK_RETRIES = 2    # extra frames to try when no board is found
 BOARD_SIZE_REL_TOL = 0.25
+# run_id / lighting: the experiment run (test_world_parameters.json), so
+# the rows of different runs can be told apart (experiment/summarize_results.py).
 VISION_LOG_FIELDS = [
+    "run_id", "lighting",
     "robot", "move", "try", "found", "edge_strength",
     "est_x", "est_y", "est_size", "est_yaw_deg",
     "true_x", "true_y", "true_size", "true_yaw_deg",
@@ -91,11 +94,14 @@ class TurnTest(PenTest):
     # True: look at the board with the wrist camera before every move.
     USE_CAMERA = True
 
-    def __init__(self, robot_name, link, expected_board_size=None, expected_board_center=None):
+    def __init__(self, robot_name, link, expected_board_size=None, expected_board_center=None,
+                 run_info=None):
         """robot_name: "UR5e_A"/"UR5e_B" (for frames). link: a turns.TurnLink.
         expected_board_size / expected_board_center (world x, y): where the
         board is set up (test_world_parameters.json); the view pose aims there
-        and the camera measures the real board."""
+        and the camera measures the real board. run_info: {"run_id", "lighting"}
+        written on every vision_log.csv row."""
+        self.run_info = dict(run_info or {})
         self.robot_name = robot_name
         self.link = link
         if expected_board_size is None:
@@ -314,9 +320,17 @@ class TurnTest(PenTest):
               f"yaw error {row['yaw_err_deg']:+.2f} deg, edge strength {row['edge_strength']}")
 
     def _log_vision(self, row):
-        """Append one row to output/game/vision_log.csv."""
+        """Append one row to output/game/vision_log.csv. A file from an older
+        version (other columns) is moved aside to vision_log_old.csv first."""
         path = GAME_OUT_DIR / "vision_log.csv"
+        if path.exists():
+            with path.open(newline="") as f:
+                header = next(csv.reader(f), None)
+            if header != VISION_LOG_FIELDS:
+                path.replace(path.with_name("vision_log_old.csv"))
         new = not path.exists()
+        info = getattr(self, "run_info", {})     # tests may build the object without __init__
+        row = {**{k: info.get(k, "") for k in ("run_id", "lighting")}, **row}
         with path.open("a", newline="") as f:
             w = csv.DictWriter(f, fieldnames=VISION_LOG_FIELDS)
             if new:

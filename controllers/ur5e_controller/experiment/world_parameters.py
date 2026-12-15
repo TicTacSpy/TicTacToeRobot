@@ -20,7 +20,7 @@ def load_test_world_parameters(path=PARAMETERS_FILE):
     if not isinstance(parameters, dict):
         raise ValueError("test world parameters must be a JSON object")
 
-    unknown = set(parameters) - {"board_size_m", "board_center_xy", "lighting_condition"}
+    unknown = set(parameters) - {"board_size_m", "board_center_xy", "lighting_condition", "run_id"}
     if unknown:
         raise ValueError(f"unknown test world parameter(s): {sorted(unknown)}")
 
@@ -39,6 +39,13 @@ def load_test_world_parameters(path=PARAMETERS_FILE):
     if not isinstance(condition, str) or condition not in LIGHT_CONDITIONS:
         raise ValueError(f"lighting_condition must be one of {sorted(LIGHT_CONDITIONS)}")
 
+    # Optional experiment run label (docs/EXPERIMENTS_RUNBOOK.md), e.g. "S01"
+    # or "L03": written to vision_log.csv so the summary can group the games.
+    run_id = parameters.get("run_id", "")
+    if not isinstance(run_id, str):
+        raise ValueError("run_id must be a string, e.g. \"S01\"")
+
     return {"board_size_m": float(board_size),
             "board_center_xy": [float(v) for v in center],
-            "lighting_condition": condition}
+            "lighting_condition": condition,
+            "run_id": run_id}

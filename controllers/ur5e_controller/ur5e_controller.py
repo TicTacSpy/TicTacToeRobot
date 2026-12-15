@@ -271,7 +271,9 @@ elif MODE == "turn_test":
     link = TurnLink(robot, ROBOT_NAME[-1], timestep)   # "UR5e_A" -> "A"
     rpwv = TurnTest(
         ROBOT_NAME, link, expected_board_size=WORLD_PARAMETERS["board_size_m"],
-        expected_board_center=WORLD_PARAMETERS["board_center_xy"])
+        expected_board_center=WORLD_PARAMETERS["board_center_xy"],
+        run_info={"run_id": WORLD_PARAMETERS["run_id"],
+                  "lighting": WORLD_PARAMETERS["lighting_condition"]})
 elif MODE == "light_test":
     from turns import TurnLink
     from controllers.ur5e_controller.experiment.light_test import LightTest
@@ -327,6 +329,7 @@ if robot.step(timestep) != -1:
         print(f"[pen] heading aligned to the board edges (turned {turned:+.1f} deg)")
 
 last_pen_down = False
+end_screenshot_saved = False
 stroke_gap_min_mm = None
 stroke_gap_max_mm = None
 
@@ -378,6 +381,17 @@ try:
             set_gripper_normalized(0) # open
 
 
+
+        # End of the game (experiments): once this arm has put its pen back,
+        # save the 3D view (the Supervisor's exportImage) next to the game's
+        # camera frames. Each arm saves its own; the later one shows the end.
+        if (MODE == "turn_test" and not end_screenshot_saved
+                and getattr(rpwv, "ending", False) and rpwv.pickup.finished):
+            turn_test.GAME_OUT_DIR.mkdir(parents=True, exist_ok=True)
+            shot = turn_test.GAME_OUT_DIR / f"end_{ROBOT_NAME[-1]}.png"
+            robot.exportImage(str(shot), 90)
+            print(f"[experiment] end of game: 3D view saved to {shot}")
+            end_screenshot_saved = True
 
         tt += 1
 finally:
