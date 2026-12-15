@@ -103,7 +103,7 @@ The normal-light baseline is **S01**; don't run it again.
 | L02 | `level_8.00` | 8× the normal light | H3, H4 (too bright) |
 | L03 | `cool` | bluish light | H5 |
 | L04 | `red` | pure red light | H6 |
-| L05 | `angle_60_shadows` | light 60° from straight down, with shadows | H8, H9 |
+| L05 | `shadows` | light straight down (as normal), with shadows on: the arm's shadow falls on the board. (60° with shadows was tried first: the shadows fell beside the board, so it was replaced.) | H8 |
 
 ## 4. What to record in `results.csv`
 

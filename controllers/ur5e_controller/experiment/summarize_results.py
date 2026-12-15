@@ -271,6 +271,7 @@ LIGHTS = {
     "green": "pure green light",
     "blue": "pure blue light",
     "angle_60_shadows": "light 60 degrees from straight down, with shadows",
+    "shadows": "light straight down, with shadows (the arm's shadow falls on the board)",
 }
 
 
