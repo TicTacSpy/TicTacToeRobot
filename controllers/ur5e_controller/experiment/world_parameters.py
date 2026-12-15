@@ -20,7 +20,7 @@ def load_test_world_parameters(path=PARAMETERS_FILE):
     if not isinstance(parameters, dict):
         raise ValueError("test world parameters must be a JSON object")
 
-    unknown = set(parameters) - {"board_size_m", "board_center_xy", "lighting_condition", "run_id"}
+    unknown = set(parameters) - {"board_size_m", "board_center_xy", "lighting_condition", "run_id", "trust_camera"}
     if unknown:
         raise ValueError(f"unknown test world parameter(s): {sorted(unknown)}")
 
@@ -45,7 +45,13 @@ def load_test_world_parameters(path=PARAMETERS_FILE):
     if not isinstance(run_id, str):
         raise ValueError("run_id must be a string, e.g. \"S01\"")
 
+    # Experiments: play from the board the camera sees (TurnTest.TRUST_CAMERA).
+    trust_camera = parameters.get("trust_camera", False)
+    if not isinstance(trust_camera, bool):
+        raise ValueError("trust_camera must be true or false")
+
     return {"board_size_m": float(board_size),
             "board_center_xy": [float(v) for v in center],
             "lighting_condition": condition,
-            "run_id": run_id}
+            "run_id": run_id,
+            "trust_camera": trust_camera}

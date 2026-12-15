@@ -198,6 +198,7 @@ if ROBOT_NAME.endswith("A"):
     lighting.set_condition(WORLD_PARAMETERS["lighting_condition"])
     print(f"[world_params] run_id={WORLD_PARAMETERS['run_id'] or '-'}, board_size_m={board_size}, "
           f"board_center_xy={WORLD_PARAMETERS['board_center_xy']}, "
+          f"trust_camera={WORLD_PARAMETERS['trust_camera']}, "
           f"lighting_condition={WORLD_PARAMETERS['lighting_condition']}")
 
 def sync_frames_from_supervisor():
@@ -273,7 +274,9 @@ elif MODE == "turn_test":
         ROBOT_NAME, link, expected_board_size=WORLD_PARAMETERS["board_size_m"],
         expected_board_center=WORLD_PARAMETERS["board_center_xy"],
         run_info={"run_id": WORLD_PARAMETERS["run_id"],
-                  "lighting": WORLD_PARAMETERS["lighting_condition"]})
+                  "lighting": WORLD_PARAMETERS["lighting_condition"],
+                  "trust_camera": WORLD_PARAMETERS["trust_camera"]})
+    rpwv.TRUST_CAMERA = WORLD_PARAMETERS["trust_camera"]
 elif MODE == "light_test":
     from turns import TurnLink
     from controllers.ur5e_controller.experiment.light_test import LightTest

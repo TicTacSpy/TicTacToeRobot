@@ -30,6 +30,14 @@ class WorldParametersTest(unittest.TestCase):
             self.assertEqual(load_test_world_parameters(path)["run_id"], "L04")
         self.assertEqual(load_test_world_parameters()["run_id"], "")
 
+    def test_trust_camera_is_optional(self):
+        self.assertFalse(load_test_world_parameters()["trust_camera"])
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "params.json"
+            path.write_text(json.dumps({"board_size_m": 0.21, "lighting_condition": "red",
+                                        "trust_camera": True}), encoding="utf-8")
+            self.assertTrue(load_test_world_parameters(path)["trust_camera"])
+
     def test_rejects_invalid_values(self):
         for params in (
             {"board_size_m": 0, "lighting_condition": "warm"},
@@ -38,6 +46,7 @@ class WorldParametersTest(unittest.TestCase):
             {"board_size_m": 0.24, "lighting_condition": "warm", "board_center_xy": [0.0]},
             {"board_size_m": 0.24, "lighting_condition": "warm", "board_center_xy": [0.0, "a"]},
             {"board_size_m": 0.24, "lighting_condition": "warm", "run_id": 3},
+            {"board_size_m": 0.24, "lighting_condition": "warm", "trust_camera": "yes"},
         ):
             with tempfile.TemporaryDirectory() as temp_dir:
                 path = Path(temp_dir) / "params.json"

@@ -65,7 +65,7 @@ BOARD_SIZE_REL_TOL = 0.25
 # run_id / lighting: the experiment run (test_world_parameters.json), so
 # the rows of different runs can be told apart (experiment/summarize_results.py).
 VISION_LOG_FIELDS = [
-    "run_id", "lighting",
+    "run_id", "lighting", "trust_camera",
     "robot", "move", "try", "found", "edge_strength",
     "est_x", "est_y", "est_size", "est_yaw_deg",
     "true_x", "true_y", "true_size", "true_yaw_deg",
@@ -93,6 +93,12 @@ class TurnTest(PenTest):
     MISTAKE_KIND = "blunder"
     # True: look at the board with the wrist camera before every move.
     USE_CAMERA = True
+    # Experiments (test_world_parameters.json "trust_camera"): play from the
+    # board the camera sees, not from the move log, so a misread board
+    # changes the game: the move choice, and when the game is over (the
+    # camera's board plus my own move). Off for demos: a misread board is only
+    # logged (PERCEPTION ERROR) and the game plays from the move log.
+    TRUST_CAMERA = False
 
     def __init__(self, robot_name, link, expected_board_size=None, expected_board_center=None,
                  run_info=None):
@@ -102,6 +108,7 @@ class TurnTest(PenTest):
         and the camera measures the real board. run_info: {"run_id", "lighting"}
         written on every vision_log.csv row."""
         self.run_info = dict(run_info or {})
+        self.play_board = None      # the board the last move was chosen from
         self.robot_name = robot_name
         self.link = link
         if expected_board_size is None:
@@ -286,6 +293,10 @@ class TurnTest(PenTest):
             print(f"[vision] camera sees {board_text(seen)}, matches the move log")
             return seen
         self.vision["disagree"] += 1
+        if self.TRUST_CAMERA:
+            print(f"[vision] PERCEPTION ERROR: camera sees {board_text(seen)}, "
+                  f"move log says {board_text(logged)}; trusting the camera")
+            return seen
         print(f"[vision] PERCEPTION ERROR: camera sees {board_text(seen)}, "
               f"move log says {board_text(logged)}; playing from the move log")
         return logged
@@ -330,7 +341,7 @@ class TurnTest(PenTest):
                 path.replace(path.with_name("vision_log_old.csv"))
         new = not path.exists()
         info = getattr(self, "run_info", {})     # tests may build the object without __init__
-        row = {**{k: info.get(k, "") for k in ("run_id", "lighting")}, **row}
+        row = {**{k: info.get(k, "") for k in ("run_id", "lighting", "trust_camera")}, **row}
         with path.open("a", newline="") as f:
             w = csv.DictWriter(f, fieldnames=VISION_LOG_FIELDS)
             if new:
@@ -356,6 +367,12 @@ class TurnTest(PenTest):
         self._choose_and_draw(self._board_from_moves())
 
     def _choose_and_draw(self, board):
+        self.play_board = [list(row) for row in board]
+        if self.TRUST_CAMERA:
+            seen_result = winner(board)
+            if seen_result is not None:
+                self._end_game(seen_result, "the camera sees a finished board")
+                return
         if self.USE_MINIMAX:
             self.cell = choose_move(board, MARKS[self.link.me],
                                     mistake_rate=self.MISTAKE_RATE[self.link.me],
@@ -377,6 +394,17 @@ class TurnTest(PenTest):
         self.state = "DRAW"
         print(f"[turn_test] my turn: drawing in cell {self.cell}")
 
+    def _end_game(self, result, source):
+        """Announce the result and stop. With TRUST_CAMERA the result comes
+        from the camera, so the move log's own result is printed next to it."""
+        self.link.send_over(result)
+        self.state = "OVER"
+        msg = (f"[turn_test] game over: {result} ({source}) | camera agreed with the "
+               f"move log {self.vision['agree']}/{sum(self.vision.values())} times")
+        if self.TRUST_CAMERA:
+            msg += f" | move log says: {winner(self._board_from_moves()) or 'not over'}"
+        print(msg)
+
     def _on_finished(self):
         if self.state == "HOME":
             self.state = "WAIT"
@@ -389,14 +417,15 @@ class TurnTest(PenTest):
             self.link.send_done(r, c)
             print(f"[turn_test] sent DONE {self.link.me} {r} {c}")
 
-            board = [[None for _ in range(3)] for _ in range(3)]
-            for who, move_r, move_c in self.link.moves:
-                board[move_r][move_c] = MARKS[who]
+            if self.TRUST_CAMERA and self.play_board is not None:
+                board = [list(row) for row in self.play_board]
+                board[r][c] = MARKS[self.link.me]
+                source = "camera board + my move"
+            else:
+                board = self._board_from_moves()
+                source = "move log"
             result = winner(board)
             if result is not None:
-                self.link.send_over(result)
-                self.state = "OVER"
-                print(f"[turn_test] game over: {result} | camera agreed with the move log "
-                      f"{self.vision['agree']}/{sum(self.vision.values())} times")
+                self._end_game(result, source)
             else:
                 self.state = "WAIT"
