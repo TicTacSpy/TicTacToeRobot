@@ -1,0 +1,10 @@
+run_id,lighting,trust_camera,robot,move,try,found,edge_strength,est_x,est_y,est_size,est_yaw_deg,true_x,true_y,true_size,true_yaw_deg,center_err_mm,size_err_mm,yaw_err_deg,seen,logged,marks_ok
+L05,shadows,True,A,0,0,True,500.0,-0.0001,2.7501,0.2089,0.0,0.0,2.75,0.21,0.0,0.1,-1.09,0.0,...|...|...,...|...|...,True
+L05,shadows,True,B,1,0,True,720.0,0.0002,2.7497,0.2072,-0.0,0.0,2.75,0.21,0.0,0.35,-2.83,-0.0,...|X..|...,...|X..|...,True
+L05,shadows,True,A,2,0,True,500.0,-0.0001,2.7501,0.2089,0.0,0.0,2.75,0.21,0.0,0.15,-1.12,0.0,O..|X..|...,O..|X..|...,True
+L05,shadows,True,B,3,0,False,,,,,,,,,,,,,,,
+L05,shadows,True,B,3,1,True,500.0,0.0002,2.7498,0.2084,-0.0,0.0,2.75,0.21,0.0,0.25,-1.64,-0.0,OX.|X..|...,OX.|X..|...,True
+L05,shadows,True,A,4,0,True,508.0,-0.0001,2.749,0.2087,0.27,0.0,2.75,0.21,0.0,1.03,-1.31,0.27,OX.|XO.|...,OX.|XO.|...,True
+L05,shadows,True,B,5,0,True,516.0,0.0002,2.7498,0.2084,-0.0,0.0,2.75,0.21,0.0,0.24,-1.64,-0.0,OX.|XO.|..X,OX.|XO.|..X,True
+L05,shadows,True,A,6,0,True,488.0,-0.0002,2.7501,0.209,0.0,0.0,2.75,0.21,0.0,0.21,-1.0,0.0,OXO|XO.|..X,OXO|XO.|..X,True
+L05,shadows,True,B,7,0,True,500.0,0.0002,2.7498,0.2084,-0.0,0.0,2.75,0.21,0.0,0.29,-1.65,-0.0,OXO|XOX|..X,OXO|XOX|..X,True

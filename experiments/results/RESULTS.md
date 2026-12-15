@@ -194,4 +194,157 @@ Three board sizes (0.31 m, the largest the wrist camera sees whole; 0.21 m; 0.10
 
 A 0.21 m board midway between the robots under different light. S01 is the normal-light baseline.
 
-(no runs yet)
+### L01: level_0.00
+
+| | |
+|---|---|
+| Board size | 0.21 m |
+| Position | `center`: midway between the two robots (and their cameras) |
+| Board centre (world x, y) | (+0.000, 2.750) m |
+| Lighting | `level_0.00`: main light off; only the background light remains |
+
+**Result**
+
+- Camera found the board in 9/9 looks.
+- Board estimate: centre error 0.25 mm on average (max 0.46 mm); size error 3.67 mm (1.75 % of the board).
+- Marks read correctly in 9/9 looks.
+- Image brightness (mean gray) 63.4; edge strength 287.44.
+- Game: completed: yes; marks complete: all.
+- Observed: Main light off: the scene looks darker but the game ran normally. Wrist images dropped from mean gray 140 (S01) to 63 (45 %), not near black, because the sky background still lights the scene. Edge strength fell from 575 to 287 on average (A's looks about 365, B's 167-232), still well above the Canny thresholds: the board was found and every mark read correctly in 9/9 looks.
+
+**Board position in the shared workspace**
+
+<img src="L01/workspace.png" width="60%">
+
+**End of the game (3D view)**
+
+<img src="L01/end_A.png" width="60%">
+
+**A's wrist camera, last look**
+
+<img src="L01/move8_A.png" width="60%">
+
+
+### L02: level_8.00
+
+| | |
+|---|---|
+| Board size | 0.21 m |
+| Position | `center`: midway between the two robots (and their cameras) |
+| Board centre (world x, y) | (+0.000, 2.750) m |
+| Lighting | `level_8.00`: 8 times the normal light |
+
+**Result**
+
+- Camera found the board in 8/8 looks.
+- Board estimate: centre error 0.22 mm on average (max 0.46 mm); size error 0.39 mm (0.18 % of the board).
+- Marks read correctly in 8/8 looks.
+- Image brightness (mean gray) 199.6; edge strength 700.0.
+- Game: completed: yes; marks complete: all.
+- Observed: Main light 8x: the wrist image is heavily over-exposed (mean gray 200 vs 140 in S01; about 74 % of pixels are near white, so the white board merges with the white table). The board was still found in 8/8 looks because the dark grid lines and outline stay visible; edge strength is 700 in every look, the largest value a 255-white next to a dark line can give (the metric saturates). Red and blue marks turn pale but every mark was read correctly. Centre error 0.08-0.46 mm.
+
+**Board position in the shared workspace**
+
+<img src="L02/workspace.png" width="60%">
+
+**End of the game (3D view)**
+
+<img src="L02/end_B.png" width="60%">
+
+**A's wrist camera, last look**
+
+<img src="L02/move6_A.png" width="60%">
+
+
+### L03: cool
+
+| | |
+|---|---|
+| Board size | 0.21 m |
+| Position | `center`: midway between the two robots (and their cameras) |
+| Board centre (world x, y) | (+0.000, 2.750) m |
+| Lighting | `cool`: bluish light, colour (0.4, 0.6, 1.0) |
+
+**Result**
+
+- Camera found the board in 5/5 looks.
+- Board estimate: centre error 0.25 mm on average (max 0.46 mm); size error 0.54 mm (0.26 % of the board).
+- Marks read correctly in 5/5 looks.
+- Image brightness (mean gray) 103.8; edge strength 405.24.
+- Game: completed: yes; winner: A; marks complete: all.
+- Observed: Cool (blue-tinted) main light: the white board turns light blue and the table purple. A won in 5 moves (top row XXX), so there were only 5 looks. The blue Os stay clearly darker and more saturated than the light-blue board, and the red Xs turn dark red: every mark was read correctly in 5/5 looks and the board was found every time. Edge strength fell to 373-444 (575 in S01) because the board is darker than under white light. Size error 0.4-0.8 mm.
+
+**Board position in the shared workspace**
+
+<img src="L03/workspace.png" width="60%">
+
+**End of the game (3D view)**
+
+<img src="L03/end_A.png" width="60%">
+
+**A's wrist camera, last look**
+
+<img src="L03/move4_A.png" width="60%">
+
+
+### L04: red
+
+| | |
+|---|---|
+| Board size | 0.21 m |
+| Position | `center`: midway between the two robots (and their cameras) |
+| Board centre (world x, y) | (+0.000, 2.750) m |
+| Lighting | `red`: pure red light |
+
+**Result**
+
+- Camera found the board in 1/1 looks.
+- Board estimate: centre error 0.46 mm on average (max 0.46 mm); size error 0.77 mm (0.37 % of the board).
+- Marks read correctly in 0/1 looks; 9 misread cell(s) in total.
+- Image brightness (mean gray) 91.8; edge strength 352.0.
+- Game: completed: yes; winner: A (false win); marks complete: none.
+- Observed: Red main light: the white board turns pink (cell pixel HSV about H 0, S 124, V 248). The mark detector counts a pixel as red ink when saturation > 100, so every cell was 100 % 'red ink' and A's first look read the empty board as XXX|XXX|XXX. The board itself was still found (centre error 0.46 mm, edge strength 352). Because the game trusts the camera, it ended at once with a false win for red (X); neither robot drew a single mark and both put their pens back. Clear perception failure: the red ink and the red-lit board cannot be told apart.
+
+**Board position in the shared workspace**
+
+<img src="L04/workspace.png" width="60%">
+
+**End of the game (3D view)**
+
+<img src="L04/end_A.png" width="60%">
+
+**A's wrist camera, last look**
+
+<img src="L04/move0_A.png" width="60%">
+
+
+### L05: shadows
+
+| | |
+|---|---|
+| Board size | 0.21 m |
+| Position | `center`: midway between the two robots (and their cameras) |
+| Board centre (world x, y) | (+0.000, 2.750) m |
+| Lighting | `shadows`: light straight down, with shadows (the arm's shadow falls on the board) |
+
+**Result**
+
+- Camera found the board in 8/9 looks.
+- Board estimate: centre error 0.33 mm on average (max 1.03 mm); size error 1.53 mm (0.73 % of the board).
+- Marks read correctly in 8/8 looks.
+- Image brightness (mean gray) 126.5; edge strength 529.0.
+- Game: completed: yes; marks complete: all.
+- Observed: Light straight down with shadows on (the first try at 60 degrees put the shadows beside the board and was replaced). The runner saw no problem, and the game played to the end, but the arm's shadow covers the board's lower-right corner in every one of B's looks and crosses the outline. B's first look before move 3 did not find the board at all; the retry found it. The board size was underestimated by 1.0-2.8 mm (mean 1.5 mm, about 4x S01's 0.4 mm), because the shadowed corner weakens the outline. Marks inside the shadow (a red X and a blue O) are darker but were still read correctly: every mark was right in 8/8 successful looks.
+
+**Board position in the shared workspace**
+
+<img src="L05/workspace.png" width="60%">
+
+**End of the game (3D view)**
+
+<img src="L05/end_B.png" width="60%">
+
+**A's wrist camera, last look**
+
+<img src="L05/move6_A.png" width="60%">
+
