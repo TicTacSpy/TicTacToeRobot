@@ -33,19 +33,20 @@ RESULTS_DIR = ROOT / "output" / "results"
 TEMPLATE = ROOT / "docs" / "experiment_results_template.csv"
 BASELINE_ID = "S01"          # 0.21 m, centre, normal light: also the lighting baseline
 
-NOTE_COLUMNS = ["completed", "winner", "marks_drawn", "marks_complete", "marks_in_cells",
+NOTE_COLUMNS = ["completed", "winner", "move_log_result", "marks_drawn", "marks_complete", "marks_in_cells",
                 "perception_errors", "arm_problem", "notes"]
 
 BOARD_SIZE_COLUMNS = [
     "id", "board_size_m", "position", "looks", "found_pct",
     "center_err_mean_mm", "center_err_max_mm", "size_err_mean_mm", "size_err_pct",
     "yaw_err_mean_deg", "marks_ok_pct",
-    "completed", "marks_drawn", "marks_complete", "marks_in_cells", "arm_problem", "notes",
+    "completed", "winner", "move_log_result", "marks_drawn", "marks_complete", "marks_in_cells",
+    "arm_problem", "notes",
 ]
 LIGHTING_COLUMNS = [
     "id", "lighting_condition", "image_gray", "edge_strength_mean", "looks", "found_pct",
     "center_err_mean_mm", "marks_ok_pct", "misread_cells",
-    "completed", "marks_complete", "perception_errors", "notes",
+    "completed", "winner", "move_log_result", "marks_complete", "perception_errors", "notes",
 ]
 
 

@@ -34,16 +34,17 @@ This is a reduced set: SPEC §6 lists more conditions (out-of-bounds positions, 
 
 1. **Set the condition.** Open `controllers/ur5e_controller/experiment/test_world_parameters.json` and paste the JSON for the condition (section 3), for example:
    ```json
-   {"run_id": "S01", "board_size_m": 0.21, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}
+   {"trust_camera": true, "run_id": "S01", "board_size_m": 0.21, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}
    ```
    `run_id` is written on every row of `vision_log.csv`, so the summary knows which condition a game was.
+   `"trust_camera": true` makes the robots **play from the board the camera sees**. Each move is chosen from it, and the game ends when the camera's board shows a win or a full board. This is what the experiments test: if the camera misreads the board, the game really goes differently. Don't turn it off.
 2. **Clear the last game's output.** `vision_log.csv` keeps appending, so start each game with an empty folder:
    ```
    rm -rf output/game
    ```
 3. **Reload the world:** File → **Reload World** (⇧⌘R / Ctrl+Shift+R). When Webots asks, **do not save** the world. Reloading also resets the 3D view to the fixed viewpoint, so all screenshots are taken from the same angle.
 4. **Check the start.** The console should print
-   `[world_params] run_id=…, board_size_m=…, board_center_xy=[…], lighting_condition=…`
+   `[world_params] run_id=…, board_size_m=…, board_center_xy=[…], trust_camera=True, lighting_condition=…`
    with your values, and the board should be in the expected place.
 5. **Run** ▶ (real time) or ⏩ (fast). Don't move the 3D view.
 6. **Wait for the end:** `[turn_test] game over: …` appears, the winner raises its arm, and both pens are put back. If nothing has moved for about 1 minute (the arm is stuck), stop and write `stuck` in `arm_problem`.
@@ -79,12 +80,12 @@ The workspace and the boards are drawn in `output/experiments/workspace.png`. To
 
 | ID | size (m) | position | JSON | tests (SPEC §6) |
 |---|---|---|---|---|
-| S01 | 0.21 | center | `{"run_id": "S01", "board_size_m": 0.21, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}` | S1; also the **baseline** for the lighting games |
-| S02 | 0.21 | corner | `{"run_id": "S02", "board_size_m": 0.21, "board_center_xy": [-0.335, 2.615], "lighting_condition": "level_1.00"}` | S1 |
-| S03 | 0.31 | center | `{"run_id": "S03", "board_size_m": 0.31, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}` | S1, S2, S3 |
-| S04 | 0.31 | corner | `{"run_id": "S04", "board_size_m": 0.31, "board_center_xy": [-0.285, 2.665], "lighting_condition": "level_1.00"}` | S1, S3 |
-| S05 | 0.10 | center | `{"run_id": "S05", "board_size_m": 0.1, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}` | S2, S4 |
-| S06 | 0.10 | corner | `{"run_id": "S06", "board_size_m": 0.1, "board_center_xy": [-0.39, 2.56], "lighting_condition": "level_1.00"}` | S4 |
+| S01 | 0.21 | center | `{"trust_camera": true, "run_id": "S01", "board_size_m": 0.21, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}` | S1; also the **baseline** for the lighting games |
+| S02 | 0.21 | corner | `{"trust_camera": true, "run_id": "S02", "board_size_m": 0.21, "board_center_xy": [-0.335, 2.615], "lighting_condition": "level_1.00"}` | S1 |
+| S03 | 0.31 | center | `{"trust_camera": true, "run_id": "S03", "board_size_m": 0.31, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}` | S1, S2, S3 |
+| S04 | 0.31 | corner | `{"trust_camera": true, "run_id": "S04", "board_size_m": 0.31, "board_center_xy": [-0.285, 2.665], "lighting_condition": "level_1.00"}` | S1, S3 |
+| S05 | 0.10 | center | `{"trust_camera": true, "run_id": "S05", "board_size_m": 0.1, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}` | S2, S4 |
+| S06 | 0.10 | corner | `{"trust_camera": true, "run_id": "S06", "board_size_m": 0.1, "board_center_xy": [-0.39, 2.56], "lighting_condition": "level_1.00"}` | S4 |
 
 Run `S01` first. It is the easiest condition, and it checks that the board really moves to `board_center_xy`.
 
@@ -92,7 +93,7 @@ Run `S01` first. It is the easiest condition, and it checks that the board reall
 
 Every lighting game uses this JSON with the condition's `run_id` and `lighting_condition`:
 ```json
-{"run_id": "<ID>", "board_size_m": 0.21, "board_center_xy": [0.0, 2.75], "lighting_condition": "<condition>"}
+{"trust_camera": true, "run_id": "<ID>", "board_size_m": 0.21, "board_center_xy": [0.0, 2.75], "lighting_condition": "<condition>"}
 ```
 The normal-light baseline is **S01**; don't run it again.
 
@@ -113,7 +114,8 @@ One row per condition. The ID and settings columns are already filled in. Fill i
 | `date` | e.g. 2026-12-15 | |
 | `runner` | your name | |
 | `completed` | yes / no | `yes` if `game over` appeared and both pens are back in their holders |
-| `winner` | X / O / draw / none | from `[turn_test] game over: …`; `none` if the game did not finish |
+| `winner` | X / O / draw / none | the result the robots announced, from `[turn_test] game over: X (…)`; `none` if the game did not finish |
+| `move_log_result` | X / O / draw / not over | the result of the moves actually drawn, from `… \| move log says: …` on the same line. It differs from `winner` when the camera misread the board |
 | `marks_drawn` | number | marks (X or O) you can see on the paper in the screenshot |
 | `marks_complete` | all / some_broken / none | `some_broken` if any X or O has gaps or missing strokes |
 | `marks_in_cells` | yes / no | `no` if any mark crosses into another cell or is off the board |
