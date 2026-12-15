@@ -1,0 +1,7 @@
+run_id,lighting,trust_camera,robot,move,try,found,edge_strength,est_x,est_y,est_size,est_yaw_deg,true_x,true_y,true_size,true_yaw_deg,center_err_mm,size_err_mm,yaw_err_deg,seen,logged,marks_ok
+S02,level_1.00,True,A,0,0,True,550.0,-0.3346,2.6156,0.2096,0.0,-0.335,2.615,0.21,0.0,0.72,-0.36,0.0,...|...|...,...|...|...,True
+S02,level_1.00,True,B,1,0,True,533.0,-0.335,2.6152,0.21,-0.0,-0.335,2.615,0.21,0.0,0.22,0.01,-0.0,...|...|..X,...|...|..X,True
+S02,level_1.00,True,A,2,0,True,556.0,-0.3349,2.6154,0.2096,0.0,-0.335,2.615,0.21,0.0,0.39,-0.36,0.0,...|.O.|..X,...|.O.|..X,True
+S02,level_1.00,True,B,3,0,True,544.0,-0.335,2.615,0.2096,-0.0,-0.335,2.615,0.21,0.0,0.05,-0.38,-0.0,.X.|.O.|..X,.X.|.O.|..X,True
+S02,level_1.00,True,A,4,0,True,560.0,-0.3349,2.6156,0.2096,0.0,-0.335,2.615,0.21,0.0,0.58,-0.36,0.0,.X.|.O.|..X,.X.|.O.|O.X,False
+S02,level_1.00,True,B,5,0,True,532.0,-0.335,2.6153,0.21,-0.0,-0.335,2.615,0.21,0.0,0.26,0.01,-0.0,.X.|.O.|OXX,.X.|.O.|OXX,True

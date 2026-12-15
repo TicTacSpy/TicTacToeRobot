@@ -1,0 +1,2 @@
+id,lighting_condition,image_gray,edge_strength_mean,looks,found_pct,center_err_mean_mm,marks_ok_pct,misread_cells,completed,winner,move_log_result,marks_complete,perception_errors,notes
+S01 (baseline),level_1.00,140.0,575.0,8,100.0,0.22,100.0,0,,,,,,

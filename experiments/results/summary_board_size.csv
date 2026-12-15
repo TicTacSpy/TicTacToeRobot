@@ -1,0 +1,3 @@
+id,board_size_m,position,looks,found_pct,center_err_mean_mm,center_err_max_mm,size_err_mean_mm,size_err_pct,yaw_err_mean_deg,marks_ok_pct,completed,winner,move_log_result,marks_drawn,marks_complete,marks_in_cells,arm_problem,notes
+S01,0.21,center,8,100.0,0.22,0.46,0.39,0.18,0.0,100.0,,,,,,,,
+S02,0.21,corner,6,100.0,0.37,0.72,0.25,0.12,0.0,83.3,,,,,,,,

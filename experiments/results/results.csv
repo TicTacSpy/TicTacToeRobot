@@ -1,0 +1,12 @@
+id,experiment,board_size_m,board_x,board_y,position,lighting_condition,date,runner,completed,winner,move_log_result,marks_drawn,marks_complete,marks_in_cells,board_not_found,look_retries,size_rejected,perception_errors,arm_problem,minutes,notes
+S01,board_size,0.21,0.0,2.75,center,level_1.00,2026-12-14,,,,,,,,,,,,,,No problems seen by the runner.
+S02,board_size,0.21,-0.335,2.615,corner,level_1.00,2026-12-14,,,,,,some_broken,,,,,,,,"B's blue O marks are unclear from the board centre toward B's upper right (the cells nearest A and -x): centre O only half drawn, the O in cell (2,0) is a single dot. A's camera missed that O at move 4 (camera saw an empty cell)."
+S03,board_size,0.31,0.0,2.75,center,level_1.00,,,,,,,,,,,,,,,
+S04,board_size,0.31,-0.285,2.665,corner,level_1.00,,,,,,,,,,,,,,,
+S05,board_size,0.1,0.0,2.75,center,level_1.00,,,,,,,,,,,,,,,
+S06,board_size,0.1,-0.39,2.56,corner,level_1.00,,,,,,,,,,,,,,,
+L01,lighting,0.21,0.0,2.75,center,level_0.00,,,,,,,,,,,,,,,
+L02,lighting,0.21,0.0,2.75,center,level_8.00,,,,,,,,,,,,,,,
+L03,lighting,0.21,0.0,2.75,center,cool,,,,,,,,,,,,,,,
+L04,lighting,0.21,0.0,2.75,center,red,,,,,,,,,,,,,,,
+L05,lighting,0.21,0.0,2.75,center,angle_60_shadows,,,,,,,,,,,,,,,
