@@ -196,7 +196,7 @@ lighting = None
 if ROBOT_NAME.endswith("A"):
     lighting = Lighting(robot)
     lighting.set_condition(WORLD_PARAMETERS["lighting_condition"])
-    print(f"[world_params] board_size_m={board_size}, "
+    print(f"[world_params] run_id={WORLD_PARAMETERS['run_id'] or '-'}, board_size_m={board_size}, "
           f"board_center_xy={WORLD_PARAMETERS['board_center_xy']}, "
           f"lighting_condition={WORLD_PARAMETERS['lighting_condition']}")
 

@@ -34,27 +34,27 @@ This is a reduced set: SPEC §6 lists more conditions (out-of-bounds positions, 
 
 1. **Set the condition.** Open `controllers/ur5e_controller/experiment/test_world_parameters.json` and paste the JSON for the condition (section 3), for example:
    ```json
-   {"board_size_m": 0.21, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}
+   {"run_id": "S01", "board_size_m": 0.21, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}
    ```
+   `run_id` is written on every row of `vision_log.csv`, so the summary knows which condition a game was.
 2. **Clear the last game's output.** `vision_log.csv` keeps appending, so start each game with an empty folder:
    ```
    rm -rf output/game
    ```
 3. **Reload the world:** File → **Reload World** (⇧⌘R / Ctrl+Shift+R). When Webots asks, **do not save** the world. Reloading also resets the 3D view to the fixed viewpoint, so all screenshots are taken from the same angle.
 4. **Check the start.** The console should print
-   `[world_params] board_size_m=…, board_center_xy=[…], lighting_condition=…`
+   `[world_params] run_id=…, board_size_m=…, board_center_xy=[…], lighting_condition=…`
    with your values, and the board should be in the expected place.
 5. **Run** ▶ (real time) or ⏩ (fast). Don't move the 3D view.
 6. **Wait for the end:** `[turn_test] game over: …` appears, the winner raises its arm, and both pens are put back. If nothing has moved for about 1 minute (the arm is stuck), stop and write `stuck` in `arm_problem`.
-7. **Pause** ⏸, then take a screenshot of the 3D view: File → **Take Screenshot…**. Save it as `screenshot.png`. If the view is black after running in fast mode, press ▶ for a moment, then pause and take the screenshot.
+7. **Check the end screenshot.** When each arm has put its pen back, the game saves the 3D view by itself as `output/game/end_A.png` / `end_B.png`. The console prints `[experiment] end of game: 3D view saved to …`. Open the later one and check it shows the board. If it is black (this can happen in fast mode) or missing, pause ⏸, take one by hand with File → **Take Screenshot…**, and save it as `screenshot.png`.
 8. **Save the console:** click in the Webots console, select all, copy, and paste it into a text file named `console.txt`.
 9. **Move the game's output into the condition's folder** (use the condition ID):
    ```
    mv output/game output/results/S01
-   mv ~/Desktop/screenshot.png output/results/S01/     # wherever you saved it
-   mv ~/Desktop/console.txt    output/results/S01/
+   mv ~/Desktop/console.txt output/results/S01/    # wherever you saved it
    ```
-   The folder then holds `vision_log.csv`, the wrist-camera frames `move*_A.png` / `move*_B.png`, `screenshot.png` and `console.txt`.
+   The folder then holds `vision_log.csv`, the wrist-camera frames `move*_A.png` / `move*_B.png`, `end_A.png` / `end_B.png` and `console.txt`.
 10. **Fill in the condition's row** in `output/results/results.csv` (section 4).
 
 **When you have finished all games**, put the parameters file back and don't commit it:
@@ -79,20 +79,20 @@ The workspace and the boards are drawn in `output/experiments/workspace.png`. To
 
 | ID | size (m) | position | JSON | tests (SPEC §6) |
 |---|---|---|---|---|
-| S01 | 0.21 | center | `{"board_size_m": 0.21, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}` | S1; also the **baseline** for the lighting games |
-| S02 | 0.21 | corner | `{"board_size_m": 0.21, "board_center_xy": [-0.335, 2.615], "lighting_condition": "level_1.00"}` | S1 |
-| S03 | 0.31 | center | `{"board_size_m": 0.31, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}` | S1, S2, S3 |
-| S04 | 0.31 | corner | `{"board_size_m": 0.31, "board_center_xy": [-0.285, 2.665], "lighting_condition": "level_1.00"}` | S1, S3 |
-| S05 | 0.10 | center | `{"board_size_m": 0.1, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}` | S2, S4 |
-| S06 | 0.10 | corner | `{"board_size_m": 0.1, "board_center_xy": [-0.39, 2.56], "lighting_condition": "level_1.00"}` | S4 |
+| S01 | 0.21 | center | `{"run_id": "S01", "board_size_m": 0.21, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}` | S1; also the **baseline** for the lighting games |
+| S02 | 0.21 | corner | `{"run_id": "S02", "board_size_m": 0.21, "board_center_xy": [-0.335, 2.615], "lighting_condition": "level_1.00"}` | S1 |
+| S03 | 0.31 | center | `{"run_id": "S03", "board_size_m": 0.31, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}` | S1, S2, S3 |
+| S04 | 0.31 | corner | `{"run_id": "S04", "board_size_m": 0.31, "board_center_xy": [-0.285, 2.665], "lighting_condition": "level_1.00"}` | S1, S3 |
+| S05 | 0.10 | center | `{"run_id": "S05", "board_size_m": 0.1, "board_center_xy": [0.0, 2.75], "lighting_condition": "level_1.00"}` | S2, S4 |
+| S06 | 0.10 | corner | `{"run_id": "S06", "board_size_m": 0.1, "board_center_xy": [-0.39, 2.56], "lighting_condition": "level_1.00"}` | S4 |
 
 Run `S01` first. It is the easiest condition, and it checks that the board really moves to `board_center_xy`.
 
 ### Experiment 2: lighting (board 0.21 m at the centre, the same as S01)
 
-Every lighting game uses this JSON with the condition's `lighting_condition`:
+Every lighting game uses this JSON with the condition's `run_id` and `lighting_condition`:
 ```json
-{"board_size_m": 0.21, "board_center_xy": [0.0, 2.75], "lighting_condition": "<condition>"}
+{"run_id": "<ID>", "board_size_m": 0.21, "board_center_xy": [0.0, 2.75], "lighting_condition": "<condition>"}
 ```
 The normal-light baseline is **S01**; don't run it again.
 
@@ -135,7 +135,38 @@ cd output && zip -r results_<your-name>.zip results && cd ..
 ```
 The zip has `results.csv` and one folder per condition (`vision_log.csv`, wrist-camera frames, `screenshot.png`, `console.txt`). If you only ran part of the conditions, that's fine: leave the other rows empty.
 
-## 6. Notes
+## 6. Summary (after the games)
+
+Run this from the repo (on the runner's machine, or ours after unzipping):
+```
+.venv/bin/python -m controllers.ur5e_controller.experiment.summarize_results
+```
+It keeps the two experiments apart and writes four files into `output/results/`:
+
+| Experiment | Table | Contact sheet |
+|---|---|---|
+| 1. board size × position (S01–S06) | `summary_board_size.csv` | `sheet_board_size.png` |
+| 2. lighting (S01 as the normal-light baseline, then L01–L05) | `summary_lighting.csv` | `sheet_lighting.png` |
+
+In each contact sheet, every row is one game: its label, the end-of-game 3D view, and A's last wrist-camera frame.
+
+**Experiment 1 table:**
+- found rate;
+- centre error, mean and max;
+- size error, in mm and as a % of the board;
+- yaw error;
+- marks read correctly;
+- from `results.csv`: completed, marks drawn / complete / in cells, arm problems.
+
+**Experiment 2 table:**
+- image brightness (mean gray of the wrist frames);
+- edge strength;
+- found rate;
+- centre error;
+- marks read correctly and misread cells;
+- from `results.csv`: completed, broken marks, perception errors.
+
+## 7. Notes
 - **Never save the world** when Webots asks. The experiment changes the board and the light through the Supervisor at startup, and saving would store those values in the world file.
 - Some conditions may fail: the 0.10 m board (`S05`, `S06`) and extreme light (`L01`, `L02`, `L04`). That is a result too. Record what happens; don't try to fix it.
 - If Webots crashes or a robot is stuck, note it in `notes`. You may rerun the condition once and say so in `notes`.
