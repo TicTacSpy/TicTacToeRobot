@@ -177,20 +177,43 @@ nominal_board["center"] = np.array([*WORLD_PARAMETERS["board_center_xy"],
                                     NOMINAL_BOARD["center"][2]])
 nominal_board["size"] = WORLD_PARAMETERS["board_size_m"]
 
-# Both arms put the board where the parameters say (the same values, so the
-# order does not matter, and each arm's first sync below already sees it).
+# Only A puts the board where the parameters say. TicTacToeBoard is a
+# template PROTO: a new `size` regenerates it, which deletes the old node and
+# its fields. A second Supervisor writing to the old node (B used to) crashed
+# Webots (segfault in WbSFDouble::setValue, DEVLOG Step 44). So A sets the
+# translation first and the size last, and B only waits for the new board
+# (wait_for_board() after the first step).
 if board_node is None:
     raise LookupError("no node with DEF BOARD in the world")
-size_field = board_node.getField("size")
-translation_field = board_node.getField("translation")
-if size_field is None or translation_field is None:
-    raise LookupError("DEF BOARD has no size / translation field")
 board_size = WORLD_PARAMETERS["board_size_m"]
-if size_field.getSFFloat() != board_size:
-    size_field.setSFFloat(board_size)
 board_translation = [float(v) for v in nominal_board["center"]]
-if np.abs(np.array(translation_field.getSFVec3f()) - board_translation).max() > 1e-6:
-    translation_field.setSFVec3f(board_translation)
+if ROBOT_NAME.endswith("A"):
+    size_field = board_node.getField("size")
+    translation_field = board_node.getField("translation")
+    if size_field is None or translation_field is None:
+        raise LookupError("DEF BOARD has no size / translation field")
+    if np.abs(np.array(translation_field.getSFVec3f()) - board_translation).max() > 1e-6:
+        translation_field.setSFVec3f(board_translation)
+    if size_field.getSFFloat() != board_size:
+        size_field.setSFFloat(board_size)      # last: this regenerates the board node
+
+
+def wait_for_board(max_steps=60):
+    """Step until DEF BOARD has the size and position from the parameters
+    (A sets them; the PROTO is regenerated), then return the new node."""
+    for _ in range(max_steps):
+        node = robot.getFromDef("BOARD")
+        if node is not None:
+            field = node.getField("size")
+            pos = node.getPosition()
+            if (field is not None and abs(field.getSFFloat() - board_size) < 1e-9
+                    and np.hypot(pos[0] - board_translation[0], pos[1] - board_translation[1]) < 1e-3):
+                return node
+        if robot.step(timestep) == -1:
+            break
+    print("[world_params] WARNING: the board did not reach the size / position "
+          "from test_world_parameters.json")
+    return robot.getFromDef("BOARD")
 
 lighting = None
 if ROBOT_NAME.endswith("A"):
@@ -307,7 +330,7 @@ current_q  = [-0.343, -1.2, 1.5, -2.0, -1.57, 1.03]
 
 # Start from the arm's real joint angles (sensors are valid after one step).
 if robot.step(timestep) != -1:
-    board_node = robot.getFromDef("BOARD")
+    board_node = wait_for_board()
     current_q = [m.getPositionSensor().getValue() for m in motors]
     sync_frames_from_supervisor()
     board_center = None
