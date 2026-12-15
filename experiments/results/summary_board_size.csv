@@ -1,3 +1,7 @@
 id,board_size_m,position,looks,found_pct,center_err_mean_mm,center_err_max_mm,size_err_mean_mm,size_err_pct,yaw_err_mean_deg,marks_ok_pct,completed,winner,move_log_result,marks_drawn,marks_complete,marks_in_cells,arm_problem,notes
-S01,0.21,center,8,100.0,0.22,0.46,0.39,0.18,0.0,100.0,,,,,,,,
-S02,0.21,corner,6,100.0,0.37,0.72,0.25,0.12,0.0,83.3,,,,,,,,
+S01,0.21,center,8,100.0,0.22,0.46,0.39,0.18,0.0,100.0,,,,,,,,No problems seen by the runner.
+S02,0.21,corner,6,100.0,0.37,0.72,0.25,0.12,0.0,83.3,,,,,some_broken,,,"B's blue O marks are unclear from the board centre toward B's upper right (the cells nearest A and -x): centre O only half drawn, the O in cell (2,0) is a single dot. A's camera missed that O at move 4 (camera saw an empty cell)."
+S03,0.31,center,9,100.0,0.25,0.36,2.22,0.72,0.0,100.0,,,,,,,,"Runner: normal, no problems seen."
+S04,0.31,corner,7,100.0,0.37,0.52,2.5,0.81,0.0,100.0,,,,,some_broken,,,"Runner: like S02, B's blue O marks toward B's upper right are drawn badly. A's last frame: the O in cell (2,0) (nearest A, -x) is only broken dashes; the Os in (0,0) and (0,1) near B are complete. The camera still read every board correctly (7/7)."
+S05,0.1,center,8,100.0,0.32,0.46,1.02,1.02,0.0,100.0,yes,,,,all,,,"Small board: marks crowded but clear; camera read every board (8/8). B (the winner) put its pen back; its end_B.png was saved 5 s after end_A.png. The 3D view was moved during this run, so the screenshots have another angle."
+S06,0.1,corner,5,100.0,0.6,0.8,1.04,1.04,0.0,100.0,yes,,,,some_broken,,,"Runner: B's blue marks were almost not drawn at all. A's last frame: both of B's Os, in (1,1) and (2,1), are a single blue dot each; A's Xs are complete. The camera still counted the dots as O (5/5 looks correct), because on a 0.10 m board a dot is more than 2 % of a cell. The whole board lies near B's reach limit."

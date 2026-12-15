@@ -1,10 +1,10 @@
 id,experiment,board_size_m,board_x,board_y,position,lighting_condition,date,runner,completed,winner,move_log_result,marks_drawn,marks_complete,marks_in_cells,board_not_found,look_retries,size_rejected,perception_errors,arm_problem,minutes,notes
 S01,board_size,0.21,0.0,2.75,center,level_1.00,2026-12-14,,,,,,,,,,,,,,No problems seen by the runner.
 S02,board_size,0.21,-0.335,2.615,corner,level_1.00,2026-12-14,,,,,,some_broken,,,,,,,,"B's blue O marks are unclear from the board centre toward B's upper right (the cells nearest A and -x): centre O only half drawn, the O in cell (2,0) is a single dot. A's camera missed that O at move 4 (camera saw an empty cell)."
-S03,board_size,0.31,0.0,2.75,center,level_1.00,,,,,,,,,,,,,,,
-S04,board_size,0.31,-0.285,2.665,corner,level_1.00,,,,,,,,,,,,,,,
-S05,board_size,0.1,0.0,2.75,center,level_1.00,,,,,,,,,,,,,,,
-S06,board_size,0.1,-0.39,2.56,corner,level_1.00,,,,,,,,,,,,,,,
+S03,board_size,0.31,0.0,2.75,center,level_1.00,2026-12-14,,,,,,,,,,,,,,"Runner: normal, no problems seen."
+S04,board_size,0.31,-0.285,2.665,corner,level_1.00,2026-12-14,,,,,,some_broken,,,,,,,,"Runner: like S02, B's blue O marks toward B's upper right are drawn badly. A's last frame: the O in cell (2,0) (nearest A, -x) is only broken dashes; the Os in (0,0) and (0,1) near B are complete. The camera still read every board correctly (7/7)."
+S05,board_size,0.1,0.0,2.75,center,level_1.00,2026-12-14,,yes,,,,all,,,,,,,,"Small board: marks crowded but clear; camera read every board (8/8). B (the winner) put its pen back; its end_B.png was saved 5 s after end_A.png. The 3D view was moved during this run, so the screenshots have another angle."
+S06,board_size,0.1,-0.39,2.56,corner,level_1.00,2026-12-14,,yes,,,,some_broken,,,,,,,,"Runner: B's blue marks were almost not drawn at all. A's last frame: both of B's Os, in (1,1) and (2,1), are a single blue dot each; A's Xs are complete. The camera still counted the dots as O (5/5 looks correct), because on a 0.10 m board a dot is more than 2 % of a cell. The whole board lies near B's reach limit."
 L01,lighting,0.21,0.0,2.75,center,level_0.00,,,,,,,,,,,,,,,
 L02,lighting,0.21,0.0,2.75,center,level_8.00,,,,,,,,,,,,,,,
 L03,lighting,0.21,0.0,2.75,center,cool,,,,,,,,,,,,,,,
